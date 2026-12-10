@@ -1,0 +1,75 @@
+"""Unit tests for binary audio packet parsing and validation."""
+
+import struct
+import sys
+from pathlib import Path
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+
+from app.audio.packet_parser import (
+    AudioPacketError,
+    EXPECTED_PACKET_BYTES,
+    EXPECTED_PAYLOAD_BYTES,
+    EXPECTED_SAMPLES,
+    SequenceValidator,
+    parse_audio_packet,
+)
+
+
+def _build_packet(sequence: int, timestamp_us: int, samples: np.ndarray) -> bytes:
+    pcm = samples.astype("<i2").tobytes()
+    header = struct.pack(">IQI", sequence, timestamp_us, len(pcm))
+    return header + pcm
+
+
+def test_parse_valid_audio_packet() -> None:
+    samples = np.arange(-256, 256, dtype=np.int16)
+    raw = _build_packet(sequence=42, timestamp_us=12_345_678, samples=samples)
+    assert len(raw) == EXPECTED_PACKET_BYTES
+
+    parsed = parse_audio_packet(raw)
+    assert parsed.sequence == 42
+    assert parsed.timestamp_us == 12_345_678
+    assert len(parsed.pcm_bytes) == EXPECTED_PAYLOAD_BYTES
+    assert parsed.samples_int16.shape == (EXPECTED_SAMPLES,)
+    assert np.array_equal(parsed.samples_int16, samples)
+    assert parsed.samples_float32.dtype == np.float32
+    assert np.isclose(parsed.samples_float32[0], -256 / 32768.0)
+
+
+def test_reject_truncated_header() -> None:
+    with pytest.raises(AudioPacketError, match="Incomplete audio packet header"):
+        parse_audio_packet(b"\x00" * 10)
+
+
+def test_reject_unexpected_payload_length_in_header() -> None:
+    header = struct.pack(">IQI", 0, 1000, 512)
+    with pytest.raises(AudioPacketError, match="Unexpected PCM payload length"):
+        parse_audio_packet(header + b"\x00" * 512)
+
+
+def test_reject_payload_length_mismatch() -> None:
+    header = struct.pack(">IQI", 0, 1000, EXPECTED_PAYLOAD_BYTES)
+    with pytest.raises(AudioPacketError, match="Payload length mismatch"):
+        parse_audio_packet(header + b"\x00" * 500)
+
+
+def test_sequence_validator_detects_gaps_and_non_monotonic_timestamps() -> None:
+    samples = np.zeros(EXPECTED_SAMPLES, dtype=np.int16)
+    validator = SequenceValidator()
+
+    ok0, missing0 = validator.validate(
+        parse_audio_packet(_build_packet(0, 1000, samples))
+    )
+    assert ok0 is True
+    assert missing0 == 0
+
+    ok2, missing2 = validator.validate(
+        parse_audio_packet(_build_packet(3, 500, samples))
+    )
+    assert ok2 is False
+    assert missing2 == 2
+    assert validator.gap_count == 2
+    assert validator.non_monotonic_count == 1

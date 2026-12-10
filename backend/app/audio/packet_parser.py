@@ -1,0 +1,92 @@
+"""Binary audio packet parser and sequence/timestamp validator."""
+
+from dataclasses import dataclass
+import struct
+import numpy as np
+
+HEADER_FORMAT = ">IQI"  # big-endian: uint32 sequence, uint64 timestamp_us, uint32 payload_len
+HEADER_SIZE = struct.calcsize(HEADER_FORMAT)  # 16 bytes
+EXPECTED_SAMPLES = 512
+EXPECTED_PAYLOAD_BYTES = EXPECTED_SAMPLES * 2  # 1024 bytes (PCM16)
+EXPECTED_PACKET_BYTES = HEADER_SIZE + EXPECTED_PAYLOAD_BYTES  # 1040 bytes
+
+
+class AudioPacketError(ValueError):
+    """Raised when an incoming binary audio packet fails validation."""
+
+
+@dataclass(frozen=True, slots=True)
+class AudioPacket:
+    sequence: int
+    timestamp_us: int
+    pcm_bytes: bytes
+    samples_int16: np.ndarray
+    samples_float32: np.ndarray
+
+
+def parse_audio_packet(packet: bytes) -> AudioPacket:
+    """Parse and validate a 1040-byte binary audio packet (pcm_s16le)."""
+    if len(packet) < HEADER_SIZE:
+        raise AudioPacketError(
+            f"Incomplete audio packet header: expected {HEADER_SIZE} bytes, got {len(packet)}"
+        )
+
+    sequence, timestamp_us, payload_length = struct.unpack(
+        HEADER_FORMAT, packet[:HEADER_SIZE]
+    )
+
+    if payload_length != EXPECTED_PAYLOAD_BYTES:
+        raise AudioPacketError(
+            f"Unexpected PCM payload length: expected {EXPECTED_PAYLOAD_BYTES}, got {payload_length}"
+        )
+
+    pcm_bytes = packet[HEADER_SIZE:]
+    if len(pcm_bytes) != payload_length:
+        raise AudioPacketError(
+            f"Payload length mismatch: header={payload_length}, actual={len(pcm_bytes)}"
+        )
+
+    samples_int16 = np.frombuffer(pcm_bytes, dtype="<i2")
+    samples_float32 = samples_int16.astype(np.float32) / 32768.0
+
+    return AudioPacket(
+        sequence=sequence,
+        timestamp_us=timestamp_us,
+        pcm_bytes=pcm_bytes,
+        samples_int16=samples_int16,
+        samples_float32=samples_float32,
+    )
+
+
+@dataclass
+class SequenceValidator:
+    """Tracks per-session sequence progression and timestamp monotonicity."""
+
+    expected_sequence: int = 0
+    last_timestamp_us: int | None = None
+    gap_count: int = 0
+    non_monotonic_count: int = 0
+
+    def validate(self, packet: AudioPacket) -> tuple[bool, int]:
+        """Return (is_contiguous, missing_count) for the given packet."""
+        missing = 0
+        is_contiguous = True
+
+        if packet.sequence != self.expected_sequence:
+            is_contiguous = False
+            if packet.sequence > self.expected_sequence:
+                missing = packet.sequence - self.expected_sequence
+                self.gap_count += missing
+            else:
+                self.gap_count += 1
+
+        self.expected_sequence = packet.sequence + 1
+
+        if (
+            self.last_timestamp_us is not None
+            and packet.timestamp_us < self.last_timestamp_us
+        ):
+            self.non_monotonic_count += 1
+
+        self.last_timestamp_us = packet.timestamp_us
+        return is_contiguous, missing

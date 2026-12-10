@@ -1,0 +1,156 @@
+/**
+ * Dedicated binary WebSocket client for audio chunks and speech/playback control events.
+ */
+
+import { AudioChunkEvent } from "./audioCapture";
+import { createAudioPacket } from "./audioPacket";
+import { PlaybackStateController } from "../playback/playbackState";
+
+export type AudioServerEvent =
+  | {
+      type: "speech_start";
+      session_id: string;
+      timestamp_us: number;
+      preroll_frames: number;
+    }
+  | {
+      type: "speech_end";
+      session_id: string;
+      timestamp_us: number;
+      reason: string;
+    }
+  | {
+      type: "barge_in";
+      session_id: string;
+      turn_id: string | null;
+      timestamp_us: number;
+    }
+  | {
+      type: "stop_playback";
+      session_id: string;
+      turn_id: string;
+      reason: string;
+      timestamp_us?: number;
+    }
+  | {
+      type: "audio_overflow";
+      session_id: string;
+      sequence: number;
+      timestamp_us: number;
+    }
+  | {
+      type: "session_error";
+      session_id: string;
+      error: string;
+    };
+
+export interface AudioSocketHandlers {
+  onOpen?: () => void;
+  onClose?: (event: CloseEvent) => void;
+  onError?: (event: Event) => void;
+  onServerEvent?: (event: AudioServerEvent) => void;
+}
+
+export class AudioSocketClient {
+  private ws: WebSocket | null = null;
+  private readonly sessionId: string;
+  private readonly wsBaseUrl: string;
+  private readonly playback: PlaybackStateController;
+  private readonly handlers: AudioSocketHandlers;
+
+  constructor(
+    sessionId: string,
+    wsBaseUrl: string,
+    playback: PlaybackStateController,
+    handlers: AudioSocketHandlers = {}
+  ) {
+    this.sessionId = sessionId;
+    this.wsBaseUrl = wsBaseUrl.replace(/\/$/, "");
+    this.playback = playback;
+    this.handlers = handlers;
+  }
+
+  connect(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}`);
+      ws.binaryType = "arraybuffer";
+
+      ws.onopen = () => {
+        this.ws = ws;
+        this.handlers.onOpen?.();
+        resolve();
+      };
+
+      ws.onerror = (err) => {
+        this.handlers.onError?.(err);
+        if (ws.readyState !== WebSocket.OPEN) {
+          reject(err);
+        }
+      };
+
+      ws.onclose = (ev) => {
+        this.ws = null;
+        this.handlers.onClose?.(ev);
+      };
+
+      ws.onmessage = (msg: MessageEvent<string>) => {
+        if (typeof msg.data !== "string") {
+          return;
+        }
+        try {
+          const event = JSON.parse(msg.data) as AudioServerEvent;
+          if (event.type === "stop_playback") {
+            this.playback.stopAndFlush(event.turn_id);
+          }
+          this.handlers.onServerEvent?.(event);
+        } catch {
+          // Ignore malformed server JSON.
+        }
+      };
+    });
+  }
+
+  sendAudioChunk(chunk: AudioChunkEvent): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    const packet = createAudioPacket(
+      chunk.sequence,
+      chunk.timestampUs,
+      chunk.pcmData
+    );
+    this.ws.send(packet);
+    return true;
+  }
+
+  notifyPlaybackStarted(turnId: string): void {
+    if (!this.playback.markStarted(turnId)) {
+      return;
+    }
+    this.sendJson({
+      type: "playback_started",
+      session_id: this.sessionId,
+      turn_id: turnId,
+    });
+  }
+
+  notifyPlaybackEnded(turnId: string): void {
+    this.playback.markEnded(turnId);
+    this.sendJson({
+      type: "playback_ended",
+      session_id: this.sessionId,
+      turn_id: turnId,
+    });
+  }
+
+  close(): void {
+    this.ws?.close();
+    this.ws = null;
+  }
+
+  private sendJson(payload: Record<string, unknown>): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(payload));
+    }
+  }
+}

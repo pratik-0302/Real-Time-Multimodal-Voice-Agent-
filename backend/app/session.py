@@ -17,13 +17,18 @@ from app.video.frame_buffer import VideoFrameBuffer, VideoSequenceValidator
 
 DEFAULT_AUDIO_QUEUE_MAXSIZE = 64
 DEFAULT_UTTERANCE_QUEUE_MAXSIZE = 16
+MAX_UTTERANCE_SPILL = 4
 DEFAULT_UTTERANCE_HISTORY_MAXLEN = 32
 DEFAULT_VIDEO_BUFFER_CAPACITY = 10
 VADMode = Literal["silero", "energy"]
 
 
 class UtteranceQueueFullError(RuntimeError):
-    """Raised when the downstream utterance queue cannot accept a completed utterance."""
+    """Raised when the downstream utterance queue (and/or spill buffer) is full."""
+
+    def __init__(self, message: str, *, hard_overflow: bool = False) -> None:
+        super().__init__(message)
+        self.hard_overflow = hard_overflow
 
 
 @dataclass(slots=True)
@@ -88,8 +93,10 @@ class UtteranceBuffer:
         self.queue: asyncio.Queue[CompletedUtterance] = asyncio.Queue(
             maxsize=queue_maxsize
         )
-        # Bounded spill buffer so overflowed utterances are not silently lost.
-        self.overflow_spill: deque[CompletedUtterance] = deque(maxlen=4)
+        # Explicit bounded spill buffer without automatic eviction (MAX_UTTERANCE_SPILL).
+        self.overflow_spill: deque[CompletedUtterance] = deque()
+        # Preserved active utterance on hard overflow so it is never silently discarded.
+        self.hard_overflow_utterance: CompletedUtterance | None = None
         # Bounded metadata-only diagnostic history (no PCM payloads retained).
         self.recent_metadata: deque[dict[str, object]] = deque(maxlen=history_maxlen)
 
@@ -140,15 +147,33 @@ class UtteranceBuffer:
         self.recent_metadata.append(utterance.to_metadata_dict())
 
         try:
-            self._drain_spill_into_queue()
+            self._drain_spill_into_queue(metrics)
             self.queue.put_nowait(utterance)
         except asyncio.QueueFull as exc:
-            self.overflow_spill.append(utterance)
+            if len(self.overflow_spill) < MAX_UTTERANCE_SPILL:
+                self.overflow_spill.append(utterance)
+                if metrics is not None:
+                    metrics.utterance_overflow_count += 1
+                    metrics.update_utterance_queue_depth(self.queue.qsize())
+                raise UtteranceQueueFullError(
+                    f"Utterance queue full (maxsize={self.queue.maxsize}); "
+                    f"preserved in spill ({len(self.overflow_spill)}/{MAX_UTTERANCE_SPILL}) "
+                    f"for session {self._session_id}",
+                    hard_overflow=False,
+                ) from exc
+
+            # Both queue and spill buffer are exhausted: preserve utterance in hard_overflow_utterance.
+            if self.hard_overflow_utterance is None:
+                self.hard_overflow_utterance = utterance
             if metrics is not None:
                 metrics.utterance_overflow_count += 1
+                metrics.utterance_hard_overflow_count += 1
                 metrics.update_utterance_queue_depth(self.queue.qsize())
             raise UtteranceQueueFullError(
-                f"Utterance queue full (maxsize={self.queue.maxsize}) for session {self._session_id}"
+                f"Utterance queue and spill buffer exhausted "
+                f"(queue={self.queue.maxsize}, spill={MAX_UTTERANCE_SPILL}) "
+                f"for session {self._session_id}",
+                hard_overflow=True,
             ) from exc
 
         if metrics is not None:
@@ -157,11 +182,23 @@ class UtteranceBuffer:
 
         return utterance
 
-    def _drain_spill_into_queue(self) -> None:
+    def _drain_spill_into_queue(self, metrics: SessionMetrics | None = None) -> None:
         while self.overflow_spill and not self.queue.full():
             spilled = self.overflow_spill[0]
             self.queue.put_nowait(spilled)
             self.overflow_spill.popleft()
+            if metrics is not None:
+                metrics.completed_utterances_count += 1
+
+        if (
+            self.hard_overflow_utterance is not None
+            and not self.overflow_spill
+            and not self.queue.full()
+        ):
+            self.queue.put_nowait(self.hard_overflow_utterance)
+            self.hard_overflow_utterance = None
+            if metrics is not None:
+                metrics.completed_utterances_count += 1
 
     def reset_active(self) -> None:
         self._active = False
@@ -171,6 +208,9 @@ class UtteranceBuffer:
 
     def clear_all(self) -> None:
         self.reset_active()
+        if self.hard_overflow_utterance is not None:
+            self.hard_overflow_utterance.frames.clear()
+            self.hard_overflow_utterance = None
         while self.overflow_spill:
             utt = self.overflow_spill.popleft()
             utt.frames.clear()
@@ -208,12 +248,14 @@ class SessionState:
     audio_ws_active: bool = False
     audio_consumer_task: asyncio.Task[None] | None = None
     audio_stream_incomplete: bool = False
+    backpressure_failed: bool = False
+    failure_reason: str | None = None
 
     async def consume_utterance(self) -> CompletedUtterance:
         """Downstream inference consumer interface: awaits next utterance and updates depth."""
         utterance = await self.utterance_buffer.queue.get()
         self.utterance_buffer.queue.task_done()
-        self.utterance_buffer._drain_spill_into_queue()
+        self.utterance_buffer._drain_spill_into_queue(self.metrics)
         self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
         return utterance
 
@@ -224,7 +266,7 @@ class SessionState:
         except asyncio.QueueEmpty:
             return None
         self.utterance_buffer.queue.task_done()
-        self.utterance_buffer._drain_spill_into_queue()
+        self.utterance_buffer._drain_spill_into_queue(self.metrics)
         self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
         return utterance
 
@@ -266,6 +308,8 @@ class SessionState:
             "active_turn_id": self.playback.active_turn_id,
             "audio_ws_active": self.audio_ws_active,
             "audio_stream_incomplete": self.audio_stream_incomplete,
+            "backpressure_failed": self.backpressure_failed,
+            "failure_reason": self.failure_reason,
             "metrics": self.metrics.to_dict(),
         }
 

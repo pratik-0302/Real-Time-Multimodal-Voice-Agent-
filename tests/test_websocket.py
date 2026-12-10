@@ -12,7 +12,13 @@ from starlette.websockets import WebSocketDisconnect
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.audio.packet_parser import EXPECTED_SAMPLES
-from app.main import OutgoingEventQueue, _audio_consumer_loop, app
+from app.main import (
+    CriticalEventQueueFullError,
+    OutgoingEventQueue,
+    _audio_consumer_loop,
+    _dispatch_outgoing,
+    app,
+)
 from app.session import AudioQueueItem, SessionManager
 
 
@@ -155,8 +161,21 @@ def test_bounded_outgoing_ws_queue_preserves_critical_events() -> None:
     # Critical lane accepts barge_in & stop_playback and drains before normal lane
     assert outgoing.put_nowait({"type": "barge_in", "turn_id": "t1"}, session)
     assert outgoing.put_nowait({"type": "stop_playback", "turn_id": "t1"}, session)
-    # Critical lane full -> never silently evicts existing critical events
-    assert not outgoing.put_nowait({"type": "session_error", "error": "extra"}, session)
+
+    # Critical lane full -> raises CriticalEventQueueFullError and never evicts existing critical events
+    with pytest.raises(CriticalEventQueueFullError):
+        outgoing.put_nowait({"type": "session_error", "error": "extra"}, session)
+    assert session.metrics.critical_event_overflow_count == 1
+
+    # Boundary dispatcher catches CriticalEventQueueFullError and transitions session to failed state
+    close_ev = asyncio.Event()
+    assert not _dispatch_outgoing(
+        outgoing, {"type": "audio_overflow", "sequence": 9}, session, close_ev
+    )
+    assert session.metrics.critical_event_overflow_count == 2
+    assert session.backpressure_failed is True
+    assert session.failure_reason == "critical_event_queue_full"
+    assert close_ev.is_set()
 
     async def _drain():
         items = []
@@ -173,6 +192,7 @@ def test_bounded_outgoing_ws_queue_preserves_critical_events() -> None:
         "speech_end",
         "speech_start",
     ]
+    assert mgr.delete_session(session.session_id) is True
 
 
 def test_duplicate_packet_finishes_active_utterance_as_incomplete() -> None:

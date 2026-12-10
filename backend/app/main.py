@@ -34,6 +34,10 @@ CRITICAL_EVENT_TYPES = frozenset(
 )
 
 
+class CriticalEventQueueFullError(RuntimeError):
+    """Raised when the critical outgoing WebSocket event lane is saturated."""
+
+
 class OutgoingEventQueue:
     """Dual-lane bounded WebSocket queue guaranteeing critical events are never evicted."""
 
@@ -60,15 +64,19 @@ class OutgoingEventQueue:
         if event_type in CRITICAL_EVENT_TYPES:
             try:
                 self.critical.put_nowait(payload)
-            except asyncio.QueueFull:
-                # Never silently evict an existing critical event; surface failure explicitly.
+            except asyncio.QueueFull as exc:
+                # Never silently evict an existing critical event; fail explicitly.
+                session.metrics.critical_event_overflow_count += 1
                 session.metrics.outgoing_ws_queue_depth = self.total_qsize()
                 logger.error(
                     "Critical outgoing WS queue full for session %s (event=%s)",
                     session.session_id,
                     event_type,
                 )
-                return False
+                raise CriticalEventQueueFullError(
+                    f"Critical outgoing queue full (maxsize={self.critical.maxsize}) "
+                    f"for session {session.session_id} (event={event_type})"
+                ) from exc
             session.metrics.outgoing_ws_queue_depth = self.total_qsize()
             self._ready.set()
             return True
@@ -95,6 +103,23 @@ class OutgoingEventQueue:
             self._ready.clear()
             if self.critical.empty() and self.normal.empty():
                 await self._ready.wait()
+
+
+def _dispatch_outgoing(
+    outgoing: OutgoingEventQueue,
+    payload: dict[str, object],
+    session: SessionState,
+    backpressure_close: asyncio.Event | None = None,
+) -> bool:
+    """Enqueue an outgoing event and transition session to failed state on critical saturation."""
+    try:
+        return outgoing.put_nowait(payload, session)
+    except CriticalEventQueueFullError:
+        session.backpressure_failed = True
+        session.failure_reason = "critical_event_queue_full"
+        if backpressure_close is not None:
+            backpressure_close.set()
+        return False
 
 
 app = FastAPI(
@@ -177,24 +202,35 @@ def _finish_utterance_safely(
     outgoing: OutgoingEventQueue,
     session: SessionState,
     reason: str,
+    backpressure_close: asyncio.Event | None = None,
 ) -> None:
     try:
         session.utterance_buffer.finish(reason, metrics=session.metrics)
     except UtteranceQueueFullError as exc:
         session.audio_stream_incomplete = True
-        outgoing.put_nowait(
+        if exc.hard_overflow:
+            session.backpressure_failed = True
+            session.failure_reason = "utterance_hard_overflow"
+            if backpressure_close is not None:
+                backpressure_close.set()
+        _dispatch_outgoing(
+            outgoing,
             {
                 "type": "utterance_overflow",
                 "session_id": session.session_id,
                 "reason": reason,
+                "hard_overflow": exc.hard_overflow,
                 "error": str(exc),
             },
             session,
+            backpressure_close,
         )
 
 
 async def _audio_consumer_loop(
-    outgoing: OutgoingEventQueue, session: SessionState
+    outgoing: OutgoingEventQueue,
+    session: SessionState,
+    backpressure_close: asyncio.Event | None = None,
 ) -> None:
     """Process queued audio packets and serialized discontinuity boundaries."""
     while True:
@@ -208,7 +244,10 @@ async def _audio_consumer_loop(
             if item.kind == "discontinuity":
                 session.utterance_buffer.mark_incomplete()
                 _finish_utterance_safely(
-                    outgoing, session, item.reason or "stream_discontinuity"
+                    outgoing,
+                    session,
+                    item.reason or "stream_discontinuity",
+                    backpressure_close,
                 )
                 session.vad.reset()
                 session.state_machine.reset()
@@ -239,13 +278,17 @@ async def _audio_consumer_loop(
             elif transition.state == SpeechState.SPEECH_END:
                 session.utterance_buffer.append(transition.forwarded_frames)
                 _finish_utterance_safely(
-                    outgoing, session, transition.end_reason or "hangover_complete"
+                    outgoing,
+                    session,
+                    transition.end_reason or "hangover_complete",
+                    backpressure_close,
                 )
 
             for event_name in transition.emitted_events:
                 if event_name == "speech_start":
                     session.metrics.speech_start_count += 1
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "speech_start",
                             "session_id": session.session_id,
@@ -255,10 +298,12 @@ async def _audio_consumer_loop(
                             ),
                         },
                         session,
+                        backpressure_close,
                     )
                 elif event_name == "speech_end":
                     session.metrics.speech_end_count += 1
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "speech_end",
                             "session_id": session.session_id,
@@ -266,11 +311,13 @@ async def _audio_consumer_loop(
                             "reason": transition.end_reason,
                         },
                         session,
+                        backpressure_close,
                     )
                 elif event_name == "barge_in":
                     session.metrics.barge_in_count += 1
                     turn_id = session.playback.active_turn_id
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "barge_in",
                             "session_id": session.session_id,
@@ -278,18 +325,21 @@ async def _audio_consumer_loop(
                             "timestamp_us": packet.timestamp_us,
                         },
                         session,
+                        backpressure_close,
                     )
                     stop_payload = session.playback.cancel_active_turn(
                         reason="user_interruption"
                     )
                     if stop_payload is not None:
-                        outgoing.put_nowait(
+                        _dispatch_outgoing(
+                            outgoing,
                             {
                                 **stop_payload,
                                 "session_id": session.session_id,
                                 "timestamp_us": packet.timestamp_us,
                             },
                             session,
+                            backpressure_close,
                         )
         except asyncio.CancelledError:
             raise
@@ -297,10 +347,13 @@ async def _audio_consumer_loop(
             session.metrics.consumer_error_count += 1
             session.audio_stream_incomplete = True
             session.utterance_buffer.mark_incomplete()
-            _finish_utterance_safely(outgoing, session, "consumer_exception")
+            _finish_utterance_safely(
+                outgoing, session, "consumer_exception", backpressure_close
+            )
             session.vad.reset()
             session.state_machine.reset()
-            outgoing.put_nowait(
+            _dispatch_outgoing(
+                outgoing,
                 {
                     "type": "session_error",
                     "session_id": session.session_id,
@@ -308,6 +361,7 @@ async def _audio_consumer_loop(
                     "server_ns": time.perf_counter_ns(),
                 },
                 session,
+                backpressure_close,
             )
         finally:
             session.audio_queue.task_done()
@@ -319,6 +373,7 @@ def _enqueue_audio_item(
     item: AudioQueueItem,
     sequence_for_event: int,
     timestamp_us_for_event: int,
+    backpressure_close: asyncio.Event | None = None,
 ) -> bool:
     """Enqueue an audio item or handle bounded-queue overflow explicitly."""
     try:
@@ -336,7 +391,8 @@ def _enqueue_audio_item(
                 reason="audio_overflow",
             )
         )
-        outgoing.put_nowait(
+        _dispatch_outgoing(
+            outgoing,
             {
                 "type": "audio_overflow",
                 "session_id": session.session_id,
@@ -344,6 +400,7 @@ def _enqueue_audio_item(
                 "timestamp_us": timestamp_us_for_event,
             },
             session,
+            backpressure_close,
         )
         return False
 
@@ -352,6 +409,7 @@ def _on_consumer_done(
     task: asyncio.Task[None],
     session: SessionState,
     outgoing: OutgoingEventQueue,
+    backpressure_close: asyncio.Event | None = None,
 ) -> None:
     if task.cancelled():
         return
@@ -363,13 +421,15 @@ def _on_consumer_done(
             session.session_id,
             exc,
         )
-        outgoing.put_nowait(
+        _dispatch_outgoing(
+            outgoing,
             {
                 "type": "session_error",
                 "session_id": session.session_id,
                 "error": f"Unexpected audio consumer termination: {exc}",
             },
             session,
+            backpressure_close,
         )
 
 
@@ -387,21 +447,48 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
         )
         return
 
+    if session.backpressure_failed:
+        await websocket.close(
+            code=1013,
+            reason=session.failure_reason or "Session in backpressure failed state",
+        )
+        return
+
     await websocket.accept()
     session.audio_ws_active = True
     session.reset_audio_pipeline()
 
     outgoing = OutgoingEventQueue()
+    backpressure_close = asyncio.Event()
     writer_task = asyncio.create_task(_ws_writer_loop(websocket, outgoing, session))
-    consumer_task = asyncio.create_task(_audio_consumer_loop(outgoing, session))
+    consumer_task = asyncio.create_task(
+        _audio_consumer_loop(outgoing, session, backpressure_close)
+    )
     consumer_task.add_done_callback(
-        lambda t: _on_consumer_done(t, session, outgoing)
+        lambda t: _on_consumer_done(t, session, outgoing, backpressure_close)
     )
     session.audio_consumer_task = consumer_task
 
     try:
-        while True:
-            message = await websocket.receive()
+        while not backpressure_close.is_set() and not session.backpressure_failed:
+            recv_task = asyncio.create_task(websocket.receive())
+            bp_task = asyncio.create_task(backpressure_close.wait())
+            done, pending = await asyncio.wait(
+                {recv_task, bp_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for p in pending:
+                p.cancel()
+                with suppress(asyncio.CancelledError):
+                    await p
+
+            if bp_task in done:
+                await websocket.close(
+                    code=1013,
+                    reason=session.failure_reason or "Backpressure limit exceeded",
+                )
+                break
+
+            message = recv_task.result()
             if message["type"] == "websocket.disconnect":
                 break
 
@@ -409,7 +496,8 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 try:
                     packet = parse_audio_packet(message["bytes"])
                 except AudioPacketError as exc:
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "session_error",
                             "session_id": session_id,
@@ -417,6 +505,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                             "server_ns": time.perf_counter_ns(),
                         },
                         session,
+                        backpressure_close,
                     )
                     continue
 
@@ -444,8 +533,10 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                         ),
                         packet.sequence,
                         packet.timestamp_us,
+                        backpressure_close,
                     )
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "stream_discontinuity",
                             "session_id": session_id,
@@ -454,6 +545,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                             "timestamp_us": packet.timestamp_us,
                         },
                         session,
+                        backpressure_close,
                     )
                     continue
 
@@ -477,8 +569,10 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                         ),
                         packet.sequence,
                         packet.timestamp_us,
+                        backpressure_close,
                     )
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "stream_discontinuity",
                             "session_id": session_id,
@@ -489,6 +583,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                             "timestamp_us": packet.timestamp_us,
                         },
                         session,
+                        backpressure_close,
                     )
 
                 _enqueue_audio_item(
@@ -501,19 +596,22 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     ),
                     packet.sequence,
                     packet.timestamp_us,
+                    backpressure_close,
                 )
 
             elif message.get("text") is not None:
                 try:
                     event = json.loads(message["text"])
                 except json.JSONDecodeError:
-                    outgoing.put_nowait(
+                    _dispatch_outgoing(
+                        outgoing,
                         {
                             "type": "session_error",
                             "session_id": session_id,
                             "error": "Malformed JSON control message",
                         },
                         session,
+                        backpressure_close,
                     )
                     continue
 
@@ -522,7 +620,8 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 if event_type == "playback_started" and isinstance(turn_id, str):
                     accepted = session.playback.on_playback_started(turn_id)
                     if not accepted:
-                        outgoing.put_nowait(
+                        _dispatch_outgoing(
+                            outgoing,
                             {
                                 "type": "stop_playback",
                                 "session_id": session_id,
@@ -530,6 +629,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                                 "reason": "turn_already_cancelled",
                             },
                             session,
+                            backpressure_close,
                         )
                 elif event_type == "playback_ended" and isinstance(turn_id, str):
                     session.playback.on_playback_ended(turn_id)

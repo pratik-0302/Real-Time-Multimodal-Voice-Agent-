@@ -44,9 +44,11 @@ class SessionMetrics:
     utterance_queue_depth: int = 0
     utterance_max_queue_depth: int = 0
     utterance_overflow_count: int = 0
+    utterance_hard_overflow_count: int = 0
     completed_utterances_count: int = 0
     outgoing_ws_queue_depth: int = 0
     outgoing_ws_dropped_count: int = 0
+    critical_event_overflow_count: int = 0
     consumer_error_count: int = 0
     unexpected_consumer_exit_count: int = 0
     video_frames_received: int = 0
@@ -88,9 +90,11 @@ class SessionMetrics:
             "utterance_queue_depth": self.utterance_queue_depth,
             "utterance_max_queue_depth": self.utterance_max_queue_depth,
             "utterance_overflow_count": self.utterance_overflow_count,
+            "utterance_hard_overflow_count": self.utterance_hard_overflow_count,
             "completed_utterances_count": self.completed_utterances_count,
             "outgoing_ws_queue_depth": self.outgoing_ws_queue_depth,
             "outgoing_ws_dropped_count": self.outgoing_ws_dropped_count,
+            "critical_event_overflow_count": self.critical_event_overflow_count,
             "consumer_error_count": self.consumer_error_count,
             "unexpected_consumer_exit_count": self.unexpected_consumer_exit_count,
             "video_frames_received": self.video_frames_received,

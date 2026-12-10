@@ -1,6 +1,7 @@
-"""Per-session isolated state and session lifecycle management."""
+"""Per-session isolated state, bounded utterance queue, and lifecycle management."""
 
 import asyncio
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 import time
@@ -12,57 +13,161 @@ from app.audio.state_machine import SpeechStateMachine, VADConfig
 from app.audio.vad import EnergyVAD, SileroOnnxVAD, VADEngine
 from app.monitoring.metrics import SessionMetrics
 from app.playback.playback_state import PlaybackStateManager
-from app.video.frame_buffer import VideoFrameBuffer
+from app.video.frame_buffer import VideoFrameBuffer, VideoSequenceValidator
 
 DEFAULT_AUDIO_QUEUE_MAXSIZE = 64
+DEFAULT_UTTERANCE_QUEUE_MAXSIZE = 16
+DEFAULT_UTTERANCE_HISTORY_MAXLEN = 32
 DEFAULT_VIDEO_BUFFER_CAPACITY = 10
 VADMode = Literal["silero", "energy"]
 
 
-@dataclass
-class UtteranceBuffer:
-    """Downstream-ready utterance collector receiving pre-roll, speech, and end flags."""
+class UtteranceQueueFullError(RuntimeError):
+    """Raised when the downstream utterance queue cannot accept a completed utterance."""
 
-    utterance_id: int = 0
-    active: bool = False
-    incomplete: bool = False
-    frames: list[AudioPacket] = field(default_factory=list)
-    completed_utterances: list[dict[str, object]] = field(default_factory=list)
 
-    def start(self, frames: list[AudioPacket]) -> None:
-        self.utterance_id += 1
-        self.active = True
-        self.incomplete = False
-        self.frames = list(frames)
+@dataclass(slots=True)
+class CompletedUtterance:
+    """Self-contained utterance delivered to downstream Phase 3 inference."""
 
-    def append(self, frames: list[AudioPacket]) -> None:
-        if self.active and frames:
-            self.frames.extend(frames)
+    session_id: str
+    utterance_id: int
+    frames: list[AudioPacket]
+    preroll_frames: int
+    start_timestamp_us: int
+    end_timestamp_us: int
+    start_sequence: int
+    end_sequence: int
+    reason: str
+    incomplete: bool
+    sample_rate: int = 16000
+    encoding: str = "pcm_s16le"
 
-    def mark_incomplete(self) -> None:
-        if self.active:
-            self.incomplete = True
-
-    def finish(self, reason: str) -> dict[str, object] | None:
-        if not self.active:
-            return None
-        record = {
+    def to_metadata_dict(self) -> dict[str, object]:
+        return {
+            "session_id": self.session_id,
             "utterance_id": self.utterance_id,
             "frame_count": len(self.frames),
+            "preroll_frames": self.preroll_frames,
+            "start_timestamp_us": self.start_timestamp_us,
+            "end_timestamp_us": self.end_timestamp_us,
+            "start_sequence": self.start_sequence,
+            "end_sequence": self.end_sequence,
+            "sample_rate": self.sample_rate,
+            "encoding": self.encoding,
+            "reason": self.reason,
             "incomplete": self.incomplete,
-            "reason": reason,
-            "frames": self.frames,
         }
-        self.completed_utterances.append(record)
-        self.active = False
-        self.incomplete = False
-        self.frames = []
-        return record
 
-    def reset(self) -> None:
-        self.active = False
-        self.incomplete = False
-        self.frames = []
+
+@dataclass(frozen=True, slots=True)
+class AudioQueueItem:
+    """Serialized item processed by the per-session audio consumer loop."""
+
+    kind: Literal["packet", "discontinuity"]
+    enqueued_ns: int
+    packet: AudioPacket | None = None
+    reason: str | None = None
+
+
+class UtteranceBuffer:
+    """Collects active utterance frames and delivers completed utterances to a bounded queue."""
+
+    def __init__(
+        self,
+        session_id: str,
+        queue_maxsize: int = DEFAULT_UTTERANCE_QUEUE_MAXSIZE,
+        history_maxlen: int = DEFAULT_UTTERANCE_HISTORY_MAXLEN,
+    ) -> None:
+        self._session_id = session_id
+        self._utterance_id = 0
+        self._active = False
+        self._incomplete = False
+        self._preroll_frames = 0
+        self._frames: list[AudioPacket] = []
+        self.queue: asyncio.Queue[CompletedUtterance] = asyncio.Queue(
+            maxsize=queue_maxsize
+        )
+        # Bounded metadata-only diagnostic history (no PCM payloads retained).
+        self.recent_metadata: deque[dict[str, object]] = deque(maxlen=history_maxlen)
+
+    @property
+    def active(self) -> bool:
+        return self._active
+
+    def start(self, frames: list[AudioPacket], preroll_frames: int) -> None:
+        self._utterance_id += 1
+        self._active = True
+        self._incomplete = False
+        self._preroll_frames = max(0, preroll_frames)
+        self._frames = list(frames)
+
+    def append(self, frames: list[AudioPacket]) -> None:
+        if self._active and frames:
+            self._frames.extend(frames)
+
+    def mark_incomplete(self) -> None:
+        if self._active:
+            self._incomplete = True
+
+    def finish(
+        self, reason: str, metrics: SessionMetrics | None = None
+    ) -> CompletedUtterance | None:
+        if not self._active:
+            return None
+
+        frames = self._frames
+        utterance = CompletedUtterance(
+            session_id=self._session_id,
+            utterance_id=self._utterance_id,
+            frames=frames,
+            preroll_frames=self._preroll_frames,
+            start_timestamp_us=frames[0].timestamp_us if frames else 0,
+            end_timestamp_us=frames[-1].timestamp_us if frames else 0,
+            start_sequence=frames[0].sequence if frames else -1,
+            end_sequence=frames[-1].sequence if frames else -1,
+            reason=reason,
+            incomplete=self._incomplete,
+        )
+
+        self._active = False
+        self._incomplete = False
+        self._preroll_frames = 0
+        self._frames = []
+
+        self.recent_metadata.append(utterance.to_metadata_dict())
+
+        try:
+            self.queue.put_nowait(utterance)
+        except asyncio.QueueFull as exc:
+            if metrics is not None:
+                metrics.utterance_overflow_count += 1
+                metrics.update_utterance_queue_depth(self.queue.qsize())
+            raise UtteranceQueueFullError(
+                f"Utterance queue full (maxsize={self.queue.maxsize}) for session {self._session_id}"
+            ) from exc
+
+        if metrics is not None:
+            metrics.completed_utterances_count += 1
+            metrics.update_utterance_queue_depth(self.queue.qsize())
+
+        return utterance
+
+    def reset_active(self) -> None:
+        self._active = False
+        self._incomplete = False
+        self._preroll_frames = 0
+        self._frames = []
+
+    def clear_all(self) -> None:
+        self.reset_active()
+        while not self.queue.empty():
+            try:
+                utt = self.queue.get_nowait()
+                utt.frames.clear()
+                self.queue.task_done()
+            except asyncio.QueueEmpty:
+                break
 
 
 @dataclass
@@ -75,18 +180,38 @@ class SessionState:
     vad: VADEngine
     state_machine: SpeechStateMachine
     playback: PlaybackStateManager
+    utterance_buffer: UtteranceBuffer
     video_buffer: VideoFrameBuffer = field(
         default_factory=lambda: VideoFrameBuffer(capacity=DEFAULT_VIDEO_BUFFER_CAPACITY)
     )
+    video_sequence_validator: VideoSequenceValidator = field(
+        default_factory=VideoSequenceValidator
+    )
     sequence_validator: SequenceValidator = field(default_factory=SequenceValidator)
-    utterance_buffer: UtteranceBuffer = field(default_factory=UtteranceBuffer)
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
-    audio_queue: asyncio.Queue[AudioPacket] = field(
+    audio_queue: asyncio.Queue[AudioQueueItem] = field(
         default_factory=lambda: asyncio.Queue(maxsize=DEFAULT_AUDIO_QUEUE_MAXSIZE)
     )
     audio_ws_active: bool = False
     audio_consumer_task: asyncio.Task[None] | None = None
     audio_stream_incomplete: bool = False
+
+    async def consume_utterance(self) -> CompletedUtterance:
+        """Downstream inference consumer interface: awaits next utterance and updates depth."""
+        utterance = await self.utterance_buffer.queue.get()
+        self.utterance_buffer.queue.task_done()
+        self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
+        return utterance
+
+    def consume_utterance_nowait(self) -> CompletedUtterance | None:
+        """Non-blocking downstream consumer pop."""
+        try:
+            utterance = self.utterance_buffer.queue.get_nowait()
+        except asyncio.QueueEmpty:
+            return None
+        self.utterance_buffer.queue.task_done()
+        self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
+        return utterance
 
     def drain_audio_queue(self) -> int:
         drained = 0
@@ -104,14 +229,16 @@ class SessionState:
         self.drain_audio_queue()
         self.vad.reset()
         self.state_machine.reset()
-        self.utterance_buffer.reset()
+        self.utterance_buffer.reset_active()
         self.sequence_validator.reset()
         self.audio_stream_incomplete = False
 
     def reset(self) -> None:
         self.reset_audio_pipeline()
+        self.utterance_buffer.clear_all()
         self.playback.reset()
         self.video_buffer.clear()
+        self.video_sequence_validator.reset()
 
     def to_status_dict(self) -> dict[str, object]:
         return {
@@ -124,7 +251,6 @@ class SessionState:
             "active_turn_id": self.playback.active_turn_id,
             "audio_ws_active": self.audio_ws_active,
             "audio_stream_incomplete": self.audio_stream_incomplete,
-            "completed_utterances": len(self.utterance_buffer.completed_utterances),
             "metrics": self.metrics.to_dict(),
         }
 
@@ -138,11 +264,13 @@ class SessionManager:
         vad_mode: VADMode = "energy",
         vad_config: VADConfig | None = None,
         audio_queue_maxsize: int = DEFAULT_AUDIO_QUEUE_MAXSIZE,
+        utterance_queue_maxsize: int = DEFAULT_UTTERANCE_QUEUE_MAXSIZE,
     ) -> None:
         self._silero_model_path = Path(silero_model_path) if silero_model_path else None
         self._vad_mode: VADMode = vad_mode
         self._vad_config = vad_config or VADConfig()
         self._audio_queue_maxsize = audio_queue_maxsize
+        self._utterance_queue_maxsize = utterance_queue_maxsize
         self._sessions: dict[str, SessionState] = {}
 
     @property
@@ -167,6 +295,10 @@ class SessionManager:
             vad=self._create_vad(),
             state_machine=SpeechStateMachine(self._vad_config),
             playback=PlaybackStateManager(),
+            utterance_buffer=UtteranceBuffer(
+                session_id=session_id,
+                queue_maxsize=self._utterance_queue_maxsize,
+            ),
             audio_queue=asyncio.Queue(maxsize=self._audio_queue_maxsize),
         )
         self._sessions[session_id] = session

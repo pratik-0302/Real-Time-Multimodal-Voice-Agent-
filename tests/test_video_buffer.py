@@ -10,8 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.main import app
 from app.video.frame_buffer import (
+    MAX_VIDEO_PAYLOAD_BYTES,
     VideoFrameBuffer,
     VideoPacketError,
+    VideoSequenceValidator,
     parse_video_packet,
 )
 
@@ -51,6 +53,38 @@ def test_reject_invalid_video_packet() -> None:
     bad_dims = _make_video_packet(seq=0, width=4096, height=2160)
     with pytest.raises(VideoPacketError, match="Invalid frame dimensions"):
         parse_video_packet(bad_dims)
+
+    oversized = _make_video_packet(seq=0, payload=b"\x00" * (MAX_VIDEO_PAYLOAD_BYTES + 1))
+    with pytest.raises(VideoPacketError, match="Invalid video payload size"):
+        parse_video_packet(oversized)
+
+
+def test_video_sequence_and_timestamp_validator() -> None:
+    v = VideoSequenceValidator()
+    f0 = parse_video_packet(_make_video_packet(seq=0, timestamp_us=500_000))
+    assert v.validate(f0).accepted is True
+
+    # Duplicate sequence rejected
+    assert v.validate(f0).status == "duplicate"
+    assert v.validate(f0).accepted is False
+
+    # Sequence gap accepted as new segment with gap count
+    f2 = parse_video_packet(_make_video_packet(seq=2, timestamp_us=1_000_000))
+    gap_res = v.validate(f2)
+    assert gap_res.status == "gap"
+    assert gap_res.missing_count == 1
+    assert gap_res.accepted is True
+
+    # Out-of-order rejected
+    f1 = parse_video_packet(_make_video_packet(seq=1, timestamp_us=1_500_000))
+    assert v.validate(f1).status == "out_of_order"
+    assert v.validate(f1).accepted is False
+
+    # Backwards timestamp rejected
+    f3_back = parse_video_packet(_make_video_packet(seq=3, timestamp_us=900_000))
+    back_res = v.validate(f3_back)
+    assert back_res.timestamp_status == "backwards"
+    assert back_res.accepted is False
 
 
 def test_bounded_video_buffer_drops_oldest_and_expired() -> None:

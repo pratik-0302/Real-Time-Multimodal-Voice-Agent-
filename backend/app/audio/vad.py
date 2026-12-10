@@ -63,19 +63,27 @@ class SileroOnnxVAD:
 
         if {"input", "state", "sr"}.issubset(inputs):
             self._is_v5 = True
-            self._validate_tensor_rank(inputs["state"].shape, 3, "state")
-            if outputs is not None and len(outputs) < 2:
-                raise ValueError(
-                    f"Silero v5 ONNX model must have at least 2 outputs, got {len(outputs)}"
-                )
+            self._validate_tensor_rank(inputs["input"].shape, 2, "input")
+            self._validate_tensor_shape(inputs["state"].shape, (2, 1, 128), "state")
+            self._validate_tensor_rank(inputs["sr"].shape, 0, "sr", allow_empty=True)
+            if outputs is not None:
+                if len(outputs) < 2:
+                    raise ValueError(
+                        f"Silero v5 ONNX model must have at least 2 outputs, got {len(outputs)}"
+                    )
+                self._validate_tensor_shape(outputs[1].shape, (2, 1, 128), "stateN")
         elif {"input", "h", "c", "sr"}.issubset(inputs):
             self._is_v5 = False
-            self._validate_tensor_rank(inputs["h"].shape, 3, "h")
-            self._validate_tensor_rank(inputs["c"].shape, 3, "c")
-            if outputs is not None and len(outputs) < 3:
-                raise ValueError(
-                    f"Silero v4 ONNX model must have at least 3 outputs, got {len(outputs)}"
-                )
+            self._validate_tensor_rank(inputs["input"].shape, 2, "input")
+            self._validate_tensor_shape(inputs["h"].shape, (2, 1, 64), "h")
+            self._validate_tensor_shape(inputs["c"].shape, (2, 1, 64), "c")
+            if outputs is not None:
+                if len(outputs) < 3:
+                    raise ValueError(
+                        f"Silero v4 ONNX model must have at least 3 outputs, got {len(outputs)}"
+                    )
+                self._validate_tensor_shape(outputs[1].shape, (2, 1, 64), "hn")
+                self._validate_tensor_shape(outputs[2].shape, (2, 1, 64), "cn")
         else:
             raise ValueError(
                 f"Unsupported Silero ONNX inputs {sorted(inputs.keys())}; "
@@ -93,11 +101,34 @@ class SileroOnnxVAD:
         shape: list[object] | tuple[object, ...] | None,
         expected_rank: int,
         name: str,
+        allow_empty: bool = False,
     ) -> None:
-        if shape is not None and len(shape) != expected_rank:
+        if shape is None:
+            return
+        if allow_empty and len(shape) == 0:
+            return
+        if len(shape) != expected_rank:
             raise ValueError(
                 f"Expected rank-{expected_rank} tensor for '{name}', got shape {shape}"
             )
+
+    @staticmethod
+    def _validate_tensor_shape(
+        shape: list[object] | tuple[object, ...] | None,
+        expected_shape: tuple[int, ...],
+        name: str,
+    ) -> None:
+        if shape is None:
+            return
+        if len(shape) != len(expected_shape):
+            raise ValueError(
+                f"Expected rank-{len(expected_shape)} tensor for '{name}', got shape {shape}"
+            )
+        for dim, exp in zip(shape, expected_shape):
+            if isinstance(dim, int) and dim != exp:
+                raise ValueError(
+                    f"Expected shape {expected_shape} for '{name}', got {shape}"
+                )
 
     def reset(self) -> None:
         """Reset recurrent hidden state and context window for a new session."""

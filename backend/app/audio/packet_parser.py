@@ -1,4 +1,4 @@
-"""Binary audio packet parser and sequence/timestamp validator."""
+"""Binary audio packet parser, sequence validator, and timestamp validator."""
 
 from dataclasses import dataclass
 import struct
@@ -9,6 +9,7 @@ HEADER_SIZE = struct.calcsize(HEADER_FORMAT)  # 16 bytes
 EXPECTED_SAMPLES = 512
 EXPECTED_PAYLOAD_BYTES = EXPECTED_SAMPLES * 2  # 1024 bytes (PCM16)
 EXPECTED_PACKET_BYTES = HEADER_SIZE + EXPECTED_PAYLOAD_BYTES  # 1040 bytes
+DEFAULT_MAX_TIMESTAMP_JUMP_US = 5_000_000  # 5 seconds
 
 
 class AudioPacketError(ValueError):
@@ -61,43 +62,58 @@ def parse_audio_packet(packet: bytes) -> AudioPacket:
 @dataclass(frozen=True, slots=True)
 class SequenceCheckResult:
     status: str  # "ok" | "gap" | "duplicate" | "out_of_order"
+    timestamp_status: str = "ok"  # "ok" | "duplicate" | "backwards" | "large_jump"
     missing_count: int = 0
-    non_monotonic_timestamp: bool = False
 
     @property
     def is_contiguous(self) -> bool:
-        return self.status == "ok"
+        return self.status == "ok" and self.timestamp_status == "ok"
+
+    @property
+    def requires_recovery(self) -> bool:
+        return self.status == "gap" or self.timestamp_status != "ok"
 
 
 @dataclass
 class SequenceValidator:
-    """Tracks per-session sequence progression and timestamp monotonicity."""
+    """Tracks per-session sequence progression and browser-domain timestamp validity."""
 
+    max_timestamp_jump_us: int = DEFAULT_MAX_TIMESTAMP_JUMP_US
     expected_sequence: int = 0
     last_timestamp_us: int | None = None
     gap_count: int = 0
     duplicate_count: int = 0
     out_of_order_count: int = 0
     non_monotonic_count: int = 0
+    timestamp_duplicate_count: int = 0
+    timestamp_jump_count: int = 0
 
     def reset(self) -> None:
         self.expected_sequence = 0
         self.last_timestamp_us = None
 
-    def validate(self, packet: AudioPacket) -> SequenceCheckResult:
-        """Classify packet sequence as ok, gap, duplicate, or out_of_order."""
-        non_mono = False
-        if (
-            self.last_timestamp_us is not None
-            and packet.timestamp_us < self.last_timestamp_us
-        ):
+    def _classify_timestamp(self, timestamp_us: int) -> str:
+        if self.last_timestamp_us is None:
+            return "ok"
+        if timestamp_us < self.last_timestamp_us:
             self.non_monotonic_count += 1
-            non_mono = True
+            return "backwards"
+        if timestamp_us == self.last_timestamp_us:
+            self.timestamp_duplicate_count += 1
+            return "duplicate"
+        if (timestamp_us - self.last_timestamp_us) > self.max_timestamp_jump_us:
+            self.timestamp_jump_count += 1
+            return "large_jump"
+        return "ok"
+
+    def validate(self, packet: AudioPacket) -> SequenceCheckResult:
+        """Validate sequence progression and timestamp ordering together."""
+        ts_status = self._classify_timestamp(packet.timestamp_us)
 
         if packet.sequence == self.expected_sequence:
             self.expected_sequence += 1
             self.last_timestamp_us = packet.timestamp_us
-            return SequenceCheckResult(status="ok", non_monotonic_timestamp=non_mono)
+            return SequenceCheckResult(status="ok", timestamp_status=ts_status)
 
         if packet.sequence > self.expected_sequence:
             missing = packet.sequence - self.expected_sequence
@@ -106,17 +122,13 @@ class SequenceValidator:
             self.last_timestamp_us = packet.timestamp_us
             return SequenceCheckResult(
                 status="gap",
+                timestamp_status=ts_status,
                 missing_count=missing,
-                non_monotonic_timestamp=non_mono,
             )
 
         if packet.sequence == self.expected_sequence - 1:
             self.duplicate_count += 1
-            return SequenceCheckResult(
-                status="duplicate", non_monotonic_timestamp=non_mono
-            )
+            return SequenceCheckResult(status="duplicate", timestamp_status=ts_status)
 
         self.out_of_order_count += 1
-        return SequenceCheckResult(
-            status="out_of_order", non_monotonic_timestamp=non_mono
-        )
+        return SequenceCheckResult(status="out_of_order", timestamp_status=ts_status)

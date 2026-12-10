@@ -1,4 +1,4 @@
-"""Bounded circular video frame buffer and binary video packet parser."""
+"""Bounded circular video frame buffer, binary video parser, and sequence validator."""
 
 from collections import deque
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ MAX_VIDEO_WIDTH = 1920
 MAX_VIDEO_HEIGHT = 1080
 MAX_VIDEO_PAYLOAD_BYTES = 2 * 1024 * 1024  # 2 MiB
 DEFAULT_VIDEO_RETENTION_US = 5_000_000  # 5 seconds
+DEFAULT_MAX_VIDEO_JUMP_US = 10_000_000  # 10 seconds
 
 FORMAT_CODES = {
     1: "image/jpeg",
@@ -75,6 +76,75 @@ def parse_video_packet(packet: bytes) -> VideoFrame:
         encoding=encoding,
         payload=payload,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class VideoSequenceCheck:
+    status: str  # "ok" | "gap" | "duplicate" | "out_of_order"
+    timestamp_status: str = "ok"  # "ok" | "backwards" | "duplicate" | "large_jump"
+    missing_count: int = 0
+
+    @property
+    def accepted(self) -> bool:
+        """Duplicate, out-of-order, and backwards-timestamp frames are rejected."""
+        return (
+            self.status in ("ok", "gap")
+            and self.timestamp_status in ("ok", "large_jump")
+        )
+
+
+@dataclass
+class VideoSequenceValidator:
+    """Per-session video sequence and browser-domain timestamp validator."""
+
+    max_timestamp_jump_us: int = DEFAULT_MAX_VIDEO_JUMP_US
+    expected_sequence: int = 0
+    last_timestamp_us: int | None = None
+    gap_count: int = 0
+    duplicate_count: int = 0
+    out_of_order_count: int = 0
+    non_monotonic_count: int = 0
+
+    def reset(self) -> None:
+        self.expected_sequence = 0
+        self.last_timestamp_us = None
+
+    def validate(self, frame: VideoFrame) -> VideoSequenceCheck:
+        ts_status = "ok"
+        if self.last_timestamp_us is not None:
+            if frame.timestamp_us < self.last_timestamp_us:
+                ts_status = "backwards"
+                self.non_monotonic_count += 1
+            elif frame.timestamp_us == self.last_timestamp_us:
+                ts_status = "duplicate"
+                self.non_monotonic_count += 1
+            elif (frame.timestamp_us - self.last_timestamp_us) > self.max_timestamp_jump_us:
+                ts_status = "large_jump"
+
+        if frame.sequence == self.expected_sequence:
+            self.expected_sequence += 1
+            if ts_status in ("ok", "large_jump"):
+                self.last_timestamp_us = frame.timestamp_us
+            return VideoSequenceCheck(status="ok", timestamp_status=ts_status)
+
+        if frame.sequence > self.expected_sequence:
+            missing = frame.sequence - self.expected_sequence
+            self.gap_count += missing
+            self.expected_sequence = frame.sequence + 1
+            if ts_status in ("ok", "large_jump"):
+                self.last_timestamp_us = frame.timestamp_us
+            return VideoSequenceCheck(
+                status="gap",
+                timestamp_status=ts_status,
+                missing_count=missing,
+            )
+
+        if frame.sequence == self.expected_sequence - 1:
+            self.duplicate_count += 1
+            return VideoSequenceCheck(status="duplicate", timestamp_status=ts_status)
+
+        self.out_of_order_count += 1
+        return VideoSequenceCheck(status="out_of_order", timestamp_status=ts_status)
 
 
 class VideoFrameBuffer:

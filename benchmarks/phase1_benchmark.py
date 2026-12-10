@@ -1,9 +1,9 @@
 """Phase 1 latency benchmark.
 
-Clearly separates:
+Separates:
 1. EnergyVAD local development baseline (does NOT represent Silero VAD performance).
-2. SileroOnnxVAD real ONNX inference benchmark when SILERO_VAD_ONNX_PATH is provided.
-3. In-process WebSocket dispatch benchmark (does NOT include browser AudioWorklet or speaker flush).
+2. SileroOnnxVAD real ONNX inference benchmark when SILERO_VAD_ONNX_PATH is set.
+3. Component-level timings: packet parse, VAD, state machine, queue wait, and WS dispatch.
 """
 
 import os
@@ -36,31 +36,51 @@ def _summarize_ms(samples_ns: list[int]) -> dict[str, float]:
     ordered = sorted(samples_ns)
     n = len(ordered)
     p95_idx = min(n - 1, int(0.95 * (n - 1)))
+    p99_idx = min(n - 1, int(0.99 * (n - 1)))
     return {
-        "mean_ms": round(statistics.mean(ordered) / 1_000_000.0, 4),
+        "count": n,
         "median_ms": round(statistics.median(ordered) / 1_000_000.0, 4),
         "p95_ms": round(ordered[p95_idx] / 1_000_000.0, 4),
+        "p99_ms": round(ordered[p99_idx] / 1_000_000.0, 4),
         "max_ms": round(ordered[-1] / 1_000_000.0, 4),
     }
 
 
-def benchmark_energy_baseline(iterations: int = 500) -> dict[str, float]:
+def benchmark_components(warmup: int = 50, iterations: int = 500) -> dict[str, dict[str, float]]:
     vad = EnergyVAD()
     sm = SpeechStateMachine(VADConfig())
     raw_packet = _make_packet(0, 32_000, amplitude=3000)
 
-    durations_ns: list[int] = []
-    for i in range(iterations):
-        t0 = time.perf_counter_ns()
+    for _ in range(warmup):
         pkt = parse_audio_packet(raw_packet)
         res = vad.predict(pkt.samples_float32)
         sm.process_frame(pkt, res.probability, is_ai_playing=False)
+    sm.reset()
+
+    parse_ns: list[int] = []
+    vad_ns: list[int] = []
+    sm_ns: list[int] = []
+
+    for i in range(iterations):
+        t0 = time.perf_counter_ns()
+        pkt = parse_audio_packet(raw_packet)
         t1 = time.perf_counter_ns()
-        durations_ns.append(t1 - t0)
+        res = vad.predict(pkt.samples_float32)
+        t2 = time.perf_counter_ns()
+        sm.process_frame(pkt, res.probability, is_ai_playing=False)
+        t3 = time.perf_counter_ns()
+
+        parse_ns.append(t1 - t0)
+        vad_ns.append(res.inference_ns)
+        sm_ns.append(t3 - t2)
         if i % 50 == 49:
             sm.reset()
 
-    return _summarize_ms(durations_ns)
+    return {
+        "packet_parse": _summarize_ms(parse_ns),
+        "energy_vad_dev_baseline": _summarize_ms(vad_ns),
+        "state_machine": _summarize_ms(sm_ns),
+    }
 
 
 def benchmark_silero_onnx(
@@ -76,9 +96,10 @@ def benchmark_silero_onnx(
     return _summarize_ms(durations_ns)
 
 
-def benchmark_ws_barge_in_dispatch(trials: int = 20) -> dict[str, float]:
+def benchmark_ws_barge_in_dispatch(trials: int = 20) -> dict[str, object]:
     client = TestClient(app)
     durations_ns: list[int] = []
+    queue_wait_stats: dict[str, float] = {}
 
     for trial in range(trials):
         session_id = client.post("/api/session").json()["session_id"]
@@ -100,22 +121,37 @@ def benchmark_ws_barge_in_dispatch(trials: int = 20) -> dict[str, float]:
                 t1 = time.perf_counter_ns()
                 assert barge_in["type"] == "barge_in"
                 durations_ns.append(t1 - t0)
+
+            status = client.get(f"/api/session/{session_id}").json()
+            queue_wait_stats = status["metrics"]["audio_queue_wait"]
         finally:
             client.delete(f"/api/session/{session_id}")
 
-    return _summarize_ms(durations_ns)
+    return {
+        "ws_2nd_frame_to_barge_in_dispatch": _summarize_ms(durations_ns),
+        "audio_queue_wait_sample": queue_wait_stats,
+    }
 
 
 if __name__ == "__main__":
-    print(f"Environment: {platform.system()} {platform.machine()}, Python {platform.python_version()}")
-    print(f"EnergyVAD dev baseline (500 frames): {benchmark_energy_baseline()}")
-    print(f"In-process WS 2nd-frame -> barge_in dispatch (20 trials): {benchmark_ws_barge_in_dispatch()}")
+    print(
+        f"Environment: {platform.system()} {platform.machine()}, "
+        f"Python {platform.python_version()}, ORT Provider: CPUExecutionProvider"
+    )
+    comp = benchmark_components()
+    for name, stats in comp.items():
+        print(f"  {name}: {stats}")
+
+    ws_stats = benchmark_ws_barge_in_dispatch()
+    print(f"  in_process_ws_barge_in (does not include browser mic/playback): {ws_stats}")
 
     silero_path = os.getenv("SILERO_VAD_ONNX_PATH")
     if silero_path and Path(silero_path).exists():
         print(
-            "SileroOnnxVAD CPUExecutionProvider (20 warmup, 500 frames): "
+            "  SileroOnnxVAD (20 warmup, 500 frames): "
             f"{benchmark_silero_onnx(Path(silero_path))}"
         )
     else:
-        print("SileroOnnxVAD benchmark skipped: set SILERO_VAD_ONNX_PATH to measure real ONNX inference.")
+        print(
+            "  SileroOnnxVAD benchmark skipped: set SILERO_VAD_ONNX_PATH to measure real ONNX inference."
+        )

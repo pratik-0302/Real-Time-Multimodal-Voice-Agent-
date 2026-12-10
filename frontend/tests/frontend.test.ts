@@ -8,6 +8,10 @@ import {
 import { PcmResamplerChunker } from "../src/audio/resamplerChunker.ts";
 import { PlaybackStateController } from "../src/playback/playbackState.ts";
 import {
+  classifyStartupError,
+  safeCleanupResources,
+} from "../src/sessionLifecycle.ts";
+import {
   createVideoPacket,
   VIDEO_HEADER_BYTES,
 } from "../src/video/frameEncoder.ts";
@@ -124,4 +128,38 @@ test("PlaybackStateController stops only the targeted turn and rejects cancelled
   assert.equal(ctrl.isTurnValid("turn_002"), true);
   assert.equal(ctrl.registerSource("turn_001", makeFakeSource("s1_late")), false);
   assert.equal(ctrl.markStarted("turn_001"), false);
+});
+
+test("safeCleanupResources runs all cleanup hooks even when one throws", async () => {
+  const ran: string[] = [];
+  const errors = await safeCleanupResources({
+    stopAudioCapture: async () => {
+      ran.push("audioCap");
+      throw new Error("mic close failed");
+    },
+    stopVideoCapture: () => ran.push("videoCap"),
+    closeAudioSocket: () => ran.push("audioWs"),
+    closeVideoSocket: () => ran.push("videoWs"),
+    deleteSession: async () => {
+      ran.push("deleteSession");
+    },
+  });
+
+  assert.deepEqual(ran, [
+    "audioCap",
+    "videoCap",
+    "audioWs",
+    "videoWs",
+    "deleteSession",
+  ]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /audioCapture: mic close failed/);
+});
+
+test("classifyStartupError formats permission and device errors cleanly", () => {
+  const denied = new DOMException("User denied mic", "NotAllowedError");
+  assert.match(classifyStartupError(denied), /Permission denied/);
+
+  const missing = new DOMException("No camera", "NotFoundError");
+  assert.match(classifyStartupError(missing), /Media device not found/);
 });

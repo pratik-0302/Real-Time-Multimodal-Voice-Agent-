@@ -47,6 +47,8 @@ class SessionMetrics:
     completed_utterances_count: int = 0
     outgoing_ws_queue_depth: int = 0
     outgoing_ws_dropped_count: int = 0
+    consumer_error_count: int = 0
+    unexpected_consumer_exit_count: int = 0
     video_frames_received: int = 0
     video_frames_dropped: int = 0
     video_sequence_gaps: int = 0
@@ -89,6 +91,8 @@ class SessionMetrics:
             "completed_utterances_count": self.completed_utterances_count,
             "outgoing_ws_queue_depth": self.outgoing_ws_queue_depth,
             "outgoing_ws_dropped_count": self.outgoing_ws_dropped_count,
+            "consumer_error_count": self.consumer_error_count,
+            "unexpected_consumer_exit_count": self.unexpected_consumer_exit_count,
             "video_frames_received": self.video_frames_received,
             "video_frames_dropped": self.video_frames_dropped,
             "video_sequence_gaps": self.video_sequence_gaps,

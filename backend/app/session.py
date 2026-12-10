@@ -88,6 +88,8 @@ class UtteranceBuffer:
         self.queue: asyncio.Queue[CompletedUtterance] = asyncio.Queue(
             maxsize=queue_maxsize
         )
+        # Bounded spill buffer so overflowed utterances are not silently lost.
+        self.overflow_spill: deque[CompletedUtterance] = deque(maxlen=4)
         # Bounded metadata-only diagnostic history (no PCM payloads retained).
         self.recent_metadata: deque[dict[str, object]] = deque(maxlen=history_maxlen)
 
@@ -138,8 +140,10 @@ class UtteranceBuffer:
         self.recent_metadata.append(utterance.to_metadata_dict())
 
         try:
+            self._drain_spill_into_queue()
             self.queue.put_nowait(utterance)
         except asyncio.QueueFull as exc:
+            self.overflow_spill.append(utterance)
             if metrics is not None:
                 metrics.utterance_overflow_count += 1
                 metrics.update_utterance_queue_depth(self.queue.qsize())
@@ -153,6 +157,12 @@ class UtteranceBuffer:
 
         return utterance
 
+    def _drain_spill_into_queue(self) -> None:
+        while self.overflow_spill and not self.queue.full():
+            spilled = self.overflow_spill[0]
+            self.queue.put_nowait(spilled)
+            self.overflow_spill.popleft()
+
     def reset_active(self) -> None:
         self._active = False
         self._incomplete = False
@@ -161,6 +171,9 @@ class UtteranceBuffer:
 
     def clear_all(self) -> None:
         self.reset_active()
+        while self.overflow_spill:
+            utt = self.overflow_spill.popleft()
+            utt.frames.clear()
         while not self.queue.empty():
             try:
                 utt = self.queue.get_nowait()
@@ -200,6 +213,7 @@ class SessionState:
         """Downstream inference consumer interface: awaits next utterance and updates depth."""
         utterance = await self.utterance_buffer.queue.get()
         self.utterance_buffer.queue.task_done()
+        self.utterance_buffer._drain_spill_into_queue()
         self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
         return utterance
 
@@ -210,6 +224,7 @@ class SessionState:
         except asyncio.QueueEmpty:
             return None
         self.utterance_buffer.queue.task_done()
+        self.utterance_buffer._drain_spill_into_queue()
         self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
         return utterance
 

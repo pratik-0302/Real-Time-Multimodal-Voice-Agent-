@@ -61,3 +61,12 @@ def test_utterance_queue_full_raises_and_tracks_overflow() -> None:
     assert metrics.utterance_overflow_count == 1
     assert buf.recent_metadata[-1]["incomplete"] is True
     assert buf.recent_metadata[-1]["reason"] == "sequence_gap"
+
+    # Overflowed utterance is preserved in overflow_spill and drains when space opens.
+    assert len(buf.overflow_spill) == 1
+    popped = buf.queue.get_nowait()
+    buf.queue.task_done()
+    assert popped.utterance_id == 1
+    buf._drain_spill_into_queue()
+    assert len(buf.overflow_spill) == 0
+    assert buf.queue.qsize() == 2

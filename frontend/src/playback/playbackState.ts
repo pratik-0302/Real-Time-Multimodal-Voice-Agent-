@@ -1,5 +1,5 @@
 /**
- * Client-side playback state, turn-ID tracking, and immediate audio flush on barge-in.
+ * Client-side playback state, turn-ID tracking, and turn-specific audio flush on barge-in.
  */
 
 export interface PlaybackFlushMetrics {
@@ -11,7 +11,7 @@ export class PlaybackStateController {
   private activeTurnId: string | null = null;
   private playing = false;
   private readonly cancelledTurns = new Set<string>();
-  private readonly activeSources = new Set<AudioBufferSourceNode>();
+  private readonly sourcesByTurn = new Map<string, Set<AudioBufferSourceNode>>();
   private onFlushCallback?: (metrics: PlaybackFlushMetrics) => void;
 
   constructor(onFlush?: (metrics: PlaybackFlushMetrics) => void) {
@@ -41,9 +41,18 @@ export class PlaybackStateController {
       return false;
     }
 
-    this.activeSources.add(source);
+    let bucket = this.sourcesByTurn.get(turnId);
+    if (!bucket) {
+      bucket = new Set<AudioBufferSourceNode>();
+      this.sourcesByTurn.set(turnId, bucket);
+    }
+    bucket.add(source);
+
     source.onended = () => {
-      this.activeSources.delete(source);
+      bucket?.delete(source);
+      if (bucket && bucket.size === 0) {
+        this.sourcesByTurn.delete(turnId);
+      }
     };
     return true;
   }
@@ -58,6 +67,7 @@ export class PlaybackStateController {
   }
 
   markEnded(turnId: string): void {
+    this.sourcesByTurn.delete(turnId);
     if (this.activeTurnId === turnId) {
       this.playing = false;
       this.activeTurnId = null;
@@ -68,17 +78,22 @@ export class PlaybackStateController {
     const targetTurn = turnId ?? this.activeTurnId;
     if (targetTurn) {
       this.cancelledTurns.add(targetTurn);
-    }
-
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {
-        // Ignore already-stopped nodes.
+      const bucket = this.sourcesByTurn.get(targetTurn);
+      if (bucket) {
+        for (const source of bucket) {
+          this.stopNode(source);
+        }
+        this.sourcesByTurn.delete(targetTurn);
       }
+    } else {
+      for (const [id, bucket] of this.sourcesByTurn.entries()) {
+        this.cancelledTurns.add(id);
+        for (const source of bucket) {
+          this.stopNode(source);
+        }
+      }
+      this.sourcesByTurn.clear();
     }
-    this.activeSources.clear();
 
     if (!turnId || turnId === this.activeTurnId) {
       this.playing = false;
@@ -100,5 +115,14 @@ export class PlaybackStateController {
   reset(): void {
     this.stopAndFlush();
     this.cancelledTurns.clear();
+  }
+
+  private stopNode(source: AudioBufferSourceNode): void {
+    try {
+      source.stop();
+      source.disconnect();
+    } catch {
+      // Ignore already-stopped nodes.
+    }
   }
 }

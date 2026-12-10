@@ -1,7 +1,10 @@
 /**
  * Continuous microphone capture using getUserMedia + Web Audio AudioWorklet.
- * Produces 512-sample (32 ms) PCM16 mono chunks at 16 kHz with monotonic timestamps.
+ * Derives microsecond capture timestamps from the worklet's audio-clock frame index
+ * anchored to performance.now() so main-thread scheduling jitter does not skew timing.
  */
+
+import type { WorkletChunkMessage } from "./audioWorklet";
 
 export interface AudioChunkEvent {
   sequence: number;
@@ -58,9 +61,17 @@ export async function startAudioCapture(
   });
 
   let sequence = 0;
-  workletNode.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-    const timestampUs = BigInt(Math.round(performance.now() * 1000));
-    const pcmData = new Int16Array(event.data);
+  let audioClockOriginUs: number | null = null;
+
+  workletNode.port.onmessage = (event: MessageEvent<WorkletChunkMessage>) => {
+    const { pcmBuffer, startFrame, sampleRate } = event.data;
+    const frameTimeUs = (startFrame / sampleRate) * 1_000_000;
+    if (audioClockOriginUs === null) {
+      // Anchor audio-thread frame clock to browser monotonic performance.now() once.
+      audioClockOriginUs = performance.now() * 1000 - frameTimeUs;
+    }
+    const timestampUs = BigInt(Math.max(0, Math.round(audioClockOriginUs + frameTimeUs)));
+    const pcmData = new Int16Array(pcmBuffer);
     onChunk({
       sequence: sequence++,
       timestampUs,

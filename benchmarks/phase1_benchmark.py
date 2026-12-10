@@ -1,5 +1,13 @@
-"""Phase 1 latency benchmark for packet parsing, VAD, state machine, and barge-in."""
+"""Phase 1 latency benchmark.
 
+Clearly separates:
+1. EnergyVAD local development baseline (does NOT represent Silero VAD performance).
+2. SileroOnnxVAD real ONNX inference benchmark when SILERO_VAD_ONNX_PATH is provided.
+3. In-process WebSocket dispatch benchmark (does NOT include browser AudioWorklet or speaker flush).
+"""
+
+import os
+import platform
 import statistics
 import struct
 import sys
@@ -13,7 +21,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.audio.packet_parser import EXPECTED_SAMPLES, parse_audio_packet
 from app.audio.state_machine import SpeechStateMachine, VADConfig
-from app.audio.vad import EnergyVAD
+from app.audio.vad import EnergyVAD, SileroOnnxVAD
 from app.main import app
 
 
@@ -36,7 +44,7 @@ def _summarize_ms(samples_ns: list[int]) -> dict[str, float]:
     }
 
 
-def benchmark_per_frame_pipeline(iterations: int = 500) -> dict[str, float]:
+def benchmark_energy_baseline(iterations: int = 500) -> dict[str, float]:
     vad = EnergyVAD()
     sm = SpeechStateMachine(VADConfig())
     raw_packet = _make_packet(0, 32_000, amplitude=3000)
@@ -52,6 +60,19 @@ def benchmark_per_frame_pipeline(iterations: int = 500) -> dict[str, float]:
         if i % 50 == 49:
             sm.reset()
 
+    return _summarize_ms(durations_ns)
+
+
+def benchmark_silero_onnx(
+    model_path: Path, warmup: int = 20, iterations: int = 500
+) -> dict[str, float]:
+    vad = SileroOnnxVAD(model_path)
+    frame = np.zeros(EXPECTED_SAMPLES, dtype=np.float32)
+
+    for _ in range(warmup):
+        vad.predict(frame)
+
+    durations_ns = [vad.predict(frame).inference_ns for _ in range(iterations)]
     return _summarize_ms(durations_ns)
 
 
@@ -86,8 +107,15 @@ def benchmark_ws_barge_in_dispatch(trials: int = 20) -> dict[str, float]:
 
 
 if __name__ == "__main__":
-    frame_stats = benchmark_per_frame_pipeline()
-    barge_in_stats = benchmark_ws_barge_in_dispatch()
-    print("Phase 1 Benchmark Results (EnergyVAD local baseline)")
-    print(f"  Per-frame parse+VAD+SM (target < 5 ms): {frame_stats}")
-    print(f"  WS 2nd-frame -> barge_in dispatch (in-process): {barge_in_stats}")
+    print(f"Environment: {platform.system()} {platform.machine()}, Python {platform.python_version()}")
+    print(f"EnergyVAD dev baseline (500 frames): {benchmark_energy_baseline()}")
+    print(f"In-process WS 2nd-frame -> barge_in dispatch (20 trials): {benchmark_ws_barge_in_dispatch()}")
+
+    silero_path = os.getenv("SILERO_VAD_ONNX_PATH")
+    if silero_path and Path(silero_path).exists():
+        print(
+            "SileroOnnxVAD CPUExecutionProvider (20 warmup, 500 frames): "
+            f"{benchmark_silero_onnx(Path(silero_path))}"
+        )
+    else:
+        print("SileroOnnxVAD benchmark skipped: set SILERO_VAD_ONNX_PATH to measure real ONNX inference.")

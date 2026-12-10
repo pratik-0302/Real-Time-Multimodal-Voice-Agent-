@@ -24,9 +24,15 @@ class _FakeSileroV5Session:
 
     def get_inputs(self) -> list[SimpleNamespace]:
         return [
-            SimpleNamespace(name="input"),
-            SimpleNamespace(name="state"),
-            SimpleNamespace(name="sr"),
+            SimpleNamespace(name="input", shape=[1, None]),
+            SimpleNamespace(name="state", shape=[2, 1, 128]),
+            SimpleNamespace(name="sr", shape=[]),
+        ]
+
+    def get_outputs(self) -> list[SimpleNamespace]:
+        return [
+            SimpleNamespace(name="output", shape=[1, 1]),
+            SimpleNamespace(name="stateN", shape=[2, 1, 128]),
         ]
 
     def run(self, _output_names, feed_dict: dict[str, np.ndarray]):
@@ -79,3 +85,15 @@ def test_energy_vad_silence_vs_speech() -> None:
 
     assert vad.predict(silence).probability == 0.0
     assert vad.predict(speech).probability == 1.0
+
+
+def test_silero_rejects_incompatible_model_interface() -> None:
+    class _BadSession:
+        def get_inputs(self):
+            return [SimpleNamespace(name="audio", shape=[1, 512])]
+
+        def get_outputs(self):
+            return [SimpleNamespace(name="prob", shape=[1])]
+
+    with pytest.raises(ValueError, match="Unsupported Silero ONNX inputs"):
+        SileroOnnxVAD(model_path="unused.onnx", session=_BadSession())

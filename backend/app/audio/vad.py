@@ -58,13 +58,46 @@ class SileroOnnxVAD:
                 str(model_path), sess_options=opts, providers=["CPUExecutionProvider"]
             )
 
-        input_names = {inp.name for inp in self._session.get_inputs()}
-        self._is_v5 = "state" in input_names
+        inputs = {inp.name: inp for inp in self._session.get_inputs()}
+        outputs = self._session.get_outputs() if hasattr(self._session, "get_outputs") else None
+
+        if {"input", "state", "sr"}.issubset(inputs):
+            self._is_v5 = True
+            self._validate_tensor_rank(inputs["state"].shape, 3, "state")
+            if outputs is not None and len(outputs) < 2:
+                raise ValueError(
+                    f"Silero v5 ONNX model must have at least 2 outputs, got {len(outputs)}"
+                )
+        elif {"input", "h", "c", "sr"}.issubset(inputs):
+            self._is_v5 = False
+            self._validate_tensor_rank(inputs["h"].shape, 3, "h")
+            self._validate_tensor_rank(inputs["c"].shape, 3, "c")
+            if outputs is not None and len(outputs) < 3:
+                raise ValueError(
+                    f"Silero v4 ONNX model must have at least 3 outputs, got {len(outputs)}"
+                )
+        else:
+            raise ValueError(
+                f"Unsupported Silero ONNX inputs {sorted(inputs.keys())}; "
+                "expected v5 (input, state, sr) or v4 (input, h, c, sr)"
+            )
+
         self._state: np.ndarray
         self._h: np.ndarray
         self._c: np.ndarray
         self._context: np.ndarray
         self.reset()
+
+    @staticmethod
+    def _validate_tensor_rank(
+        shape: list[object] | tuple[object, ...] | None,
+        expected_rank: int,
+        name: str,
+    ) -> None:
+        if shape is not None and len(shape) != expected_rank:
+            raise ValueError(
+                f"Expected rank-{expected_rank} tensor for '{name}', got shape {shape}"
+            )
 
     def reset(self) -> None:
         """Reset recurrent hidden state and context window for a new session."""

@@ -8,7 +8,8 @@ import time
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
 from app.audio.packet_parser import AudioPacketError, parse_audio_packet
-from app.session import SessionManager, SessionState
+from app.audio.state_machine import SpeechState
+from app.session import SessionManager, SessionState, VADMode
 from app.video.frame_buffer import VideoPacketError, parse_video_packet
 
 app = FastAPI(
@@ -17,8 +18,12 @@ app = FastAPI(
     version="0.1.0",
 )
 
+_raw_vad_mode = os.getenv("VAD_MODE", "energy").lower()
+_vad_mode: VADMode = "silero" if _raw_vad_mode == "silero" else "energy"
+
 session_manager = SessionManager(
-    silero_model_path=os.getenv("SILERO_VAD_ONNX_PATH")
+    silero_model_path=os.getenv("SILERO_VAD_ONNX_PATH"),
+    vad_mode=_vad_mode,
 )
 
 
@@ -28,6 +33,7 @@ async def health_check() -> dict[str, object]:
     return {
         "status": "ok",
         "phase": "1",
+        "vad_mode": session_manager.vad_mode,
         "active_sessions": session_manager.active_count,
     }
 
@@ -66,10 +72,20 @@ async def delete_session(session_id: str) -> dict[str, str]:
     return {"session_id": session_id, "status": "deleted"}
 
 
-async def _audio_consumer_loop(
-    websocket: WebSocket, session: SessionState
+async def _ws_writer_loop(
+    websocket: WebSocket, outgoing: asyncio.Queue[dict[str, object]]
 ) -> None:
-    """Process queued audio packets through VAD and the speech state machine."""
+    """Serialize all outgoing WebSocket JSON writes through a single task."""
+    while True:
+        payload = await outgoing.get()
+        await websocket.send_json(payload)
+        outgoing.task_done()
+
+
+async def _audio_consumer_loop(
+    outgoing: asyncio.Queue[dict[str, object]], session: SessionState
+) -> None:
+    """Process queued audio packets through VAD, state machine, and utterance sink."""
     while True:
         packet = await session.audio_queue.get()
         session.metrics.update_queue_depth(session.audio_queue.qsize())
@@ -83,10 +99,18 @@ async def _audio_consumer_loop(
             is_ai_playing=session.playback.is_playing,
         )
 
+        if transition.state == SpeechState.SPEECH_START:
+            session.utterance_buffer.start(transition.forwarded_frames)
+        elif transition.state in (SpeechState.SPEAKING, SpeechState.ENDPOINT_PENDING):
+            session.utterance_buffer.append(transition.forwarded_frames)
+        elif transition.state == SpeechState.SPEECH_END:
+            session.utterance_buffer.append(transition.forwarded_frames)
+            session.utterance_buffer.finish(transition.end_reason or "completed")
+
         for event_name in transition.emitted_events:
             if event_name == "speech_start":
                 session.metrics.speech_start_count += 1
-                await websocket.send_json(
+                await outgoing.put(
                     {
                         "type": "speech_start",
                         "session_id": session.session_id,
@@ -96,7 +120,7 @@ async def _audio_consumer_loop(
                 )
             elif event_name == "speech_end":
                 session.metrics.speech_end_count += 1
-                await websocket.send_json(
+                await outgoing.put(
                     {
                         "type": "speech_end",
                         "session_id": session.session_id,
@@ -107,7 +131,7 @@ async def _audio_consumer_loop(
             elif event_name == "barge_in":
                 session.metrics.barge_in_count += 1
                 turn_id = session.playback.active_turn_id
-                await websocket.send_json(
+                await outgoing.put(
                     {
                         "type": "barge_in",
                         "session_id": session.session_id,
@@ -119,7 +143,7 @@ async def _audio_consumer_loop(
                     reason="user_interruption"
                 )
                 if stop_payload is not None:
-                    await websocket.send_json(
+                    await outgoing.put(
                         {
                             **stop_payload,
                             "session_id": session.session_id,
@@ -136,8 +160,18 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4004, reason="Session not found")
         return
 
+    if session.audio_ws_active:
+        await websocket.close(code=4009, reason="Audio WebSocket already active for session")
+        return
+
     await websocket.accept()
-    consumer_task = asyncio.create_task(_audio_consumer_loop(websocket, session))
+    session.audio_ws_active = True
+    session.reset_audio_pipeline()
+
+    outgoing: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+    writer_task = asyncio.create_task(_ws_writer_loop(websocket, outgoing))
+    consumer_task = asyncio.create_task(_audio_consumer_loop(outgoing, session))
+    session.audio_consumer_task = consumer_task
 
     try:
         while True:
@@ -149,7 +183,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 try:
                     packet = parse_audio_packet(message["bytes"])
                 except AudioPacketError as exc:
-                    await websocket.send_json(
+                    await outgoing.put(
                         {
                             "type": "session_error",
                             "session_id": session_id,
@@ -160,15 +194,42 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     continue
 
                 session.metrics.audio_packets_received += 1
-                is_contiguous, _missing = session.sequence_validator.validate(packet)
-                if not is_contiguous:
+                seq_check = session.sequence_validator.validate(packet)
+                session.metrics.audio_non_monotonic_timestamps = (
+                    session.sequence_validator.non_monotonic_count
+                )
+
+                if seq_check.status in ("duplicate", "out_of_order"):
+                    await outgoing.put(
+                        {
+                            "type": "stream_discontinuity",
+                            "session_id": session_id,
+                            "reason": seq_check.status,
+                            "sequence": packet.sequence,
+                            "timestamp_us": packet.timestamp_us,
+                        }
+                    )
+                    continue
+
+                if seq_check.status == "gap":
                     session.metrics.audio_sequence_gaps = (
                         session.sequence_validator.gap_count
                     )
                     session.audio_stream_incomplete = True
-                session.metrics.audio_non_monotonic_timestamps = (
-                    session.sequence_validator.non_monotonic_count
-                )
+                    session.utterance_buffer.mark_incomplete()
+                    session.utterance_buffer.finish("sequence_gap")
+                    session.vad.reset()
+                    session.state_machine.reset()
+                    await outgoing.put(
+                        {
+                            "type": "stream_discontinuity",
+                            "session_id": session_id,
+                            "reason": "sequence_gap",
+                            "missing_count": seq_check.missing_count,
+                            "sequence": packet.sequence,
+                            "timestamp_us": packet.timestamp_us,
+                        }
+                    )
 
                 try:
                     session.audio_queue.put_nowait(packet)
@@ -176,7 +237,10 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 except asyncio.QueueFull:
                     session.metrics.audio_overflow_count += 1
                     session.audio_stream_incomplete = True
-                    await websocket.send_json(
+                    session.utterance_buffer.mark_incomplete()
+                    session.utterance_buffer.finish("audio_overflow")
+                    session.reset_audio_pipeline()
+                    await outgoing.put(
                         {
                             "type": "audio_overflow",
                             "session_id": session_id,
@@ -189,7 +253,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 try:
                     event = json.loads(message["text"])
                 except json.JSONDecodeError:
-                    await websocket.send_json(
+                    await outgoing.put(
                         {
                             "type": "session_error",
                             "session_id": session_id,
@@ -203,7 +267,7 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 if event_type == "playback_started" and isinstance(turn_id, str):
                     accepted = session.playback.on_playback_started(turn_id)
                     if not accepted:
-                        await websocket.send_json(
+                        await outgoing.put(
                             {
                                 "type": "stop_playback",
                                 "session_id": session_id,
@@ -216,9 +280,15 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        session.audio_ws_active = False
+        session.audio_consumer_task = None
         consumer_task.cancel()
+        writer_task.cancel()
         with suppress(asyncio.CancelledError):
             await consumer_task
+        with suppress(asyncio.CancelledError):
+            await writer_task
+        session.reset_audio_pipeline()
 
 
 @app.websocket("/ws/video/{session_id}")

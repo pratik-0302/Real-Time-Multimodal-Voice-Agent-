@@ -48,17 +48,25 @@ def test_reject_invalid_video_packet() -> None:
     with pytest.raises(VideoPacketError, match="Unsupported video format"):
         parse_video_packet(bad_fmt)
 
+    bad_dims = _make_video_packet(seq=0, width=4096, height=2160)
+    with pytest.raises(VideoPacketError, match="Invalid frame dimensions"):
+        parse_video_packet(bad_dims)
 
-def test_bounded_video_buffer_drops_oldest() -> None:
-    buf = VideoFrameBuffer(capacity=3)
+
+def test_bounded_video_buffer_drops_oldest_and_expired() -> None:
+    buf = VideoFrameBuffer(capacity=3, max_age_us=2_000_000)
     for seq in range(5):
-        buf.push(parse_video_packet(_make_video_packet(seq=seq)))
+        buf.push(parse_video_packet(_make_video_packet(seq=seq, timestamp_us=(seq + 1) * 300_000)))
 
     assert len(buf) == 3
     assert buf.dropped_count == 2
     assert [f.sequence for f in buf.recent()] == [2, 3, 4]
     assert buf.latest() is not None
     assert buf.latest().sequence == 4
+
+    # Frame far in the future evicts expired frames by time window.
+    buf.push(parse_video_packet(_make_video_packet(seq=5, timestamp_us=10_000_000)))
+    assert [f.sequence for f in buf.recent()] == [5]
 
 
 def test_video_websocket_ingestion() -> None:

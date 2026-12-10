@@ -84,7 +84,8 @@ class SpeechStateMachine:
                     forwarded = [*preroll, frame]
                     self._confirm_count = 0
                     self._hangover_count = 0
-                    self._utterance_frames = len(forwarded)
+                    # Count only confirmed speech frames, not pre-roll, toward max utterance duration.
+                    self._utterance_frames = 1
                     self._state = SpeechState.SPEAKING
 
                     events = ["speech_start"]

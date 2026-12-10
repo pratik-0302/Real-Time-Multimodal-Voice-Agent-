@@ -75,14 +75,25 @@ def test_fast_two_frame_barge_in_while_ai_playing() -> None:
     assert [f.sequence for f in res.forwarded_frames] == [0, 1]
 
 
-def test_max_utterance_duration_forces_speech_end() -> None:
+def test_max_utterance_duration_excludes_preroll_frames() -> None:
     sm = SpeechStateMachine(
-        VADConfig(normal_confirm_frames=1, max_utterance_frames=3)
+        VADConfig(normal_confirm_frames=1, preroll_frames=4, max_utterance_frames=3)
     )
 
-    sm.process_frame(_frame(0), 0.9)
-    assert sm.process_frame(_frame(1), 0.9).state == SpeechState.SPEAKING
-    ended = sm.process_frame(_frame(2), 0.9)
+    # Feed 4 silent pre-roll frames first.
+    for seq in range(4):
+        assert sm.process_frame(_frame(seq), 0.1).state == SpeechState.SILENCE
+
+    # 1st confirmed speech frame: 3 prior pre-roll + current (1) = 4 frames forwarded, utterance count = 1.
+    start = sm.process_frame(_frame(4), 0.9)
+    assert start.state == SpeechState.SPEECH_START
+    assert len(start.forwarded_frames) == 4
+
+    # 2nd speech frame stays SPEAKING (utterance count = 2 < 3).
+    assert sm.process_frame(_frame(5), 0.9).state == SpeechState.SPEAKING
+
+    # 3rd speech frame hits max_utterance_frames = 3.
+    ended = sm.process_frame(_frame(6), 0.9)
     assert ended.state == SpeechState.SPEECH_END
     assert ended.end_reason == "max_utterance_duration"
     assert sm.state == SpeechState.SILENCE

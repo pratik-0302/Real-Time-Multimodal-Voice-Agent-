@@ -56,20 +56,30 @@ def test_reject_payload_length_mismatch() -> None:
         parse_audio_packet(header + b"\x00" * 500)
 
 
-def test_sequence_validator_detects_gaps_and_non_monotonic_timestamps() -> None:
+def test_sequence_validator_detects_gaps_duplicates_and_out_of_order() -> None:
     samples = np.zeros(EXPECTED_SAMPLES, dtype=np.int16)
     validator = SequenceValidator()
 
-    ok0, missing0 = validator.validate(
-        parse_audio_packet(_build_packet(0, 1000, samples))
-    )
-    assert ok0 is True
-    assert missing0 == 0
+    res0 = validator.validate(parse_audio_packet(_build_packet(0, 1000, samples)))
+    assert res0.is_contiguous is True
+    assert res0.status == "ok"
 
-    ok2, missing2 = validator.validate(
-        parse_audio_packet(_build_packet(3, 500, samples))
-    )
-    assert ok2 is False
-    assert missing2 == 2
+    # Duplicate of seq 0
+    res_dup = validator.validate(parse_audio_packet(_build_packet(0, 1000, samples)))
+    assert res_dup.is_contiguous is False
+    assert res_dup.status == "duplicate"
+    assert validator.duplicate_count == 1
+
+    # Gap jumping from 1 -> 3 (missing 1, 2)
+    res_gap = validator.validate(parse_audio_packet(_build_packet(3, 500, samples)))
+    assert res_gap.is_contiguous is False
+    assert res_gap.status == "gap"
+    assert res_gap.missing_count == 2
+    assert res_gap.non_monotonic_timestamp is True
     assert validator.gap_count == 2
     assert validator.non_monotonic_count == 1
+
+    # Out-of-order older sequence (1 < expected 4)
+    res_ooo = validator.validate(parse_audio_packet(_build_packet(1, 2000, samples)))
+    assert res_ooo.status == "out_of_order"
+    assert validator.out_of_order_count == 1

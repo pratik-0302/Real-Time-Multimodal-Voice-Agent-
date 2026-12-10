@@ -2,7 +2,8 @@
  * AudioWorkletProcessor that accumulates 128-sample Web Audio render quanta
  * into 512-sample (32 ms @ 16 kHz) signed PCM16 chunks.
  *
- * Runs on the dedicated Web Audio rendering thread — no network or blocking work.
+ * Captures the audio-thread frame index (currentFrame) for accurate capture
+ * timing and preserves the previous block's final sample across resampling boundaries.
  */
 
 declare class AudioWorkletProcessor {
@@ -21,14 +22,24 @@ declare function registerProcessor(
 ): void;
 
 declare const sampleRate: number;
+declare const currentFrame: number;
 
 const TARGET_SAMPLE_RATE = 16000;
 const CHUNK_SAMPLES = 512;
 
+export interface WorkletChunkMessage {
+  pcmBuffer: ArrayBuffer;
+  startFrame: number;
+  sampleRate: number;
+}
+
 class PcmChunkProcessor extends AudioWorkletProcessor {
   private readonly buffer = new Int16Array(CHUNK_SAMPLES);
   private writeIndex = 0;
+  private chunkStartFrame: number | null = null;
   private resamplePhase = 0;
+  private prevBlockLastSample = 0;
+  private hasPrevSample = false;
 
   process(inputs: Float32Array[][]): boolean {
     const input = inputs[0];
@@ -42,29 +53,42 @@ class PcmChunkProcessor extends AudioWorkletProcessor {
     }
 
     if (sampleRate === TARGET_SAMPLE_RATE) {
-      this.pushSamples(channelData);
+      for (let i = 0; i < channelData.length; i++) {
+        if (this.chunkStartFrame === null) {
+          this.chunkStartFrame = currentFrame + i;
+        }
+        this.writeInt16(channelData[i]);
+      }
     } else {
-      // Linear resampling fallback when browser ignores 16 kHz AudioContext request.
       const ratio = sampleRate / TARGET_SAMPLE_RATE;
       while (this.resamplePhase < channelData.length) {
-        const idx = Math.floor(this.resamplePhase);
-        const frac = this.resamplePhase - idx;
-        const s0 = channelData[idx];
-        const s1 = idx + 1 < channelData.length ? channelData[idx + 1] : s0;
-        const interpolated = s0 + frac * (s1 - s0);
+        let interpolated: number;
+        if (this.resamplePhase < 0 && this.hasPrevSample) {
+          const frac = this.resamplePhase + 1;
+          interpolated =
+            this.prevBlockLastSample +
+            frac * (channelData[0] - this.prevBlockLastSample);
+        } else {
+          const idx = Math.max(0, Math.floor(this.resamplePhase));
+          const frac = this.resamplePhase - idx;
+          const s0 = channelData[idx];
+          const s1 = idx + 1 < channelData.length ? channelData[idx + 1] : s0;
+          interpolated = s0 + frac * (s1 - s0);
+        }
+
+        if (this.chunkStartFrame === null) {
+          this.chunkStartFrame = currentFrame + Math.max(0, this.resamplePhase);
+        }
         this.writeInt16(interpolated);
         this.resamplePhase += ratio;
       }
+
+      this.prevBlockLastSample = channelData[channelData.length - 1];
+      this.hasPrevSample = true;
       this.resamplePhase -= channelData.length;
     }
 
     return true;
-  }
-
-  private pushSamples(samples: Float32Array): void {
-    for (let i = 0; i < samples.length; i++) {
-      this.writeInt16(samples[i]);
-    }
   }
 
   private writeInt16(sample: number): void {
@@ -74,8 +98,14 @@ class PcmChunkProcessor extends AudioWorkletProcessor {
 
     if (this.writeIndex === CHUNK_SAMPLES) {
       const chunk = this.buffer.slice();
-      this.port.postMessage(chunk.buffer, [chunk.buffer]);
+      const msg: WorkletChunkMessage = {
+        pcmBuffer: chunk.buffer,
+        startFrame: this.chunkStartFrame ?? currentFrame,
+        sampleRate,
+      };
+      this.port.postMessage(msg, [chunk.buffer]);
       this.writeIndex = 0;
+      this.chunkStartFrame = null;
     }
   }
 }

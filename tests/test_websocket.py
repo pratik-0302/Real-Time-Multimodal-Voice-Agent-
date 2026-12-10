@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.audio.packet_parser import EXPECTED_SAMPLES
 from app.main import app
+from app.session import SessionManager
+import pytest
+from starlette.websockets import WebSocketDisconnect
 
 
 def _make_audio_packet(seq: int, timestamp_us: int, amplitude: int) -> bytes:
@@ -79,5 +82,26 @@ def test_audio_websocket_speech_and_barge_in_flow() -> None:
             assert types == ["speech_start", "barge_in", "stop_playback"]
             assert events[1]["turn_id"] == "turn_007"
             assert events[2]["turn_id"] == "turn_007"
+
+        status = client.get(f"/api/session/{session_id}").json()
+        assert status["completed_utterances"] >= 1
     finally:
         client.delete(f"/api/session/{session_id}")
+
+
+def test_single_audio_websocket_per_session_and_silero_mode_validation() -> None:
+    client = TestClient(app)
+    session_id = client.post("/api/session").json()["session_id"]
+
+    try:
+        with client.websocket_connect(f"/ws/audio/{session_id}"):
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                with client.websocket_connect(f"/ws/audio/{session_id}"):
+                    pass
+            assert exc_info.value.code == 4009
+    finally:
+        client.delete(f"/api/session/{session_id}")
+
+    mgr = SessionManager(silero_model_path=None, vad_mode="silero")
+    with pytest.raises(RuntimeError, match="SILERO_VAD_ONNX_PATH"):
+        mgr.create_session()

@@ -57,6 +57,7 @@ class SessionMetrics:
     video_non_monotonic_timestamps: int = 0
     speech_start_count: int = 0
     speech_end_count: int = 0
+    short_utterances_rejected: int = 0
     barge_in_count: int = 0
     vad_inference_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     audio_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
@@ -103,6 +104,7 @@ class SessionMetrics:
             "video_non_monotonic_timestamps": self.video_non_monotonic_timestamps,
             "speech_start_count": self.speech_start_count,
             "speech_end_count": self.speech_end_count,
+            "short_utterances_rejected": self.short_utterances_rejected,
             "barge_in_count": self.barge_in_count,
             "vad_inference": summarize_ns_to_ms(list(self.vad_inference_ns)),
             "audio_queue_wait": summarize_ns_to_ms(list(self.audio_queue_wait_ns)),

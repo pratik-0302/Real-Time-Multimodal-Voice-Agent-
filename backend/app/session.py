@@ -250,6 +250,7 @@ class SessionState:
     audio_stream_incomplete: bool = False
     backpressure_failed: bool = False
     failure_reason: str | None = None
+    closed_event: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def consume_utterance(self) -> CompletedUtterance:
         """Downstream inference consumer interface: awaits next utterance and updates depth."""
@@ -370,6 +371,7 @@ class SessionManager:
         session = self._sessions.pop(session_id, None)
         if session is None:
             return False
+        session.closed_event.set()
         if session.audio_consumer_task and not session.audio_consumer_task.done():
             session.audio_consumer_task.cancel()
         session.reset()

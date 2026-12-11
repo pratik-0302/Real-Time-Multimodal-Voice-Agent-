@@ -115,9 +115,9 @@ def benchmark_ws_barge_in_dispatch(trials: int = 20) -> dict[str, object]:
                 ws.send_bytes(_make_packet(0, 32_000, amplitude=4000))
                 t0 = time.perf_counter_ns()
                 ws.send_bytes(_make_packet(1, 64_000, amplitude=4000))
-                _start = ws.receive_json()
                 barge_in = ws.receive_json()
                 _stop = ws.receive_json()
+                _start = ws.receive_json()
                 t1 = time.perf_counter_ns()
                 assert barge_in["type"] == "barge_in"
                 durations_ns.append(t1 - t0)

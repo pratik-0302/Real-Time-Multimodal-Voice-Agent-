@@ -8,6 +8,7 @@ import os
 import time
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
+from app.audio.diagnostics import VADFrameDiagnostics
 from app.audio.packet_parser import AudioPacketError, parse_audio_packet
 from app.audio.state_machine import SpeechState
 from app.session import (
@@ -233,6 +234,7 @@ async def _audio_consumer_loop(
     backpressure_close: asyncio.Event | None = None,
 ) -> None:
     """Process queued audio packets and serialized discontinuity boundaries."""
+    diagnostics = VADFrameDiagnostics()
     while True:
         item = await session.audio_queue.get()
         try:
@@ -264,8 +266,17 @@ async def _audio_consumer_loop(
                 speech_probability=vad_result.probability,
                 is_ai_playing=session.playback.is_playing,
             )
+            diagnostics.maybe_log(
+                session_id=session.session_id,
+                timestamp_us=packet.timestamp_us,
+                vad_result=vad_result,
+                state_machine=session.state_machine,
+                transition=transition,
+            )
 
-            if transition.state == SpeechState.SPEECH_START:
+            if transition.rejected_short_utterance:
+                session.utterance_buffer.reset_active()
+            elif transition.state == SpeechState.SPEECH_START:
                 preroll_count = max(0, len(transition.forwarded_frames) - 1)
                 session.utterance_buffer.start(
                     transition.forwarded_frames, preroll_frames=preroll_count
@@ -285,7 +296,20 @@ async def _audio_consumer_loop(
                 )
 
             for event_name in transition.emitted_events:
-                if event_name == "speech_start":
+                if event_name == "short_utterance_rejected":
+                    session.metrics.short_utterances_rejected += 1
+                    _dispatch_outgoing(
+                        outgoing,
+                        {
+                            "type": "short_utterance_rejected",
+                            "session_id": session.session_id,
+                            "timestamp_us": packet.timestamp_us,
+                            "reason": transition.end_reason,
+                        },
+                        session,
+                        backpressure_close,
+                    )
+                elif event_name == "speech_start":
                     session.metrics.speech_start_count += 1
                     _dispatch_outgoing(
                         outgoing,
@@ -470,11 +494,16 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
     session.audio_consumer_task = consumer_task
 
     try:
-        while not backpressure_close.is_set() and not session.backpressure_failed:
+        while (
+            not backpressure_close.is_set()
+            and not session.backpressure_failed
+            and not session.closed_event.is_set()
+        ):
             recv_task = asyncio.create_task(websocket.receive())
             bp_task = asyncio.create_task(backpressure_close.wait())
+            closed_task = asyncio.create_task(session.closed_event.wait())
             done, pending = await asyncio.wait(
-                {recv_task, bp_task}, return_when=asyncio.FIRST_COMPLETED
+                {recv_task, bp_task, closed_task}, return_when=asyncio.FIRST_COMPLETED
             )
             for p in pending:
                 p.cancel()
@@ -486,6 +515,10 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     code=1013,
                     reason=session.failure_reason or "Backpressure limit exceeded",
                 )
+                break
+
+            if closed_task in done:
+                await websocket.close(code=1000, reason="Session deleted")
                 break
 
             message = recv_task.result()
@@ -638,6 +671,12 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
     finally:
         session.audio_ws_active = False
         session.audio_consumer_task = None
+        consumer_task.cancel()
+        writer_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await consumer_task
+        with suppress(asyncio.CancelledError):
+            await writer_task
         if session.utterance_buffer.active:
             session.utterance_buffer.mark_incomplete()
             try:
@@ -651,12 +690,6 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     session_id,
                     exc,
                 )
-        consumer_task.cancel()
-        writer_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await consumer_task
-        with suppress(asyncio.CancelledError):
-            await writer_task
         session.reset_audio_pipeline()
 
 

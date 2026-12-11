@@ -13,3 +13,7 @@ frontend/dist/
 .env.*
 !.env.example
 .DS_Store
+
+# Model weights
+*.onnx
+models/

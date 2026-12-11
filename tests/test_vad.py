@@ -1,5 +1,6 @@
 """Unit tests for SileroOnnxVAD state lifecycle and EnergyVAD."""
 
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,8 @@ from app.audio.vad import (
     SILERO_V5_CONTEXT_SAMPLES,
     SileroOnnxVAD,
 )
+
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "silero_vad.onnx"
 
 
 class _FakeSileroV5Session:
@@ -97,3 +100,32 @@ def test_silero_rejects_incompatible_model_interface() -> None:
 
     with pytest.raises(ValueError, match="Unsupported Silero ONNX inputs"):
         SileroOnnxVAD(model_path="unused.onnx", session=_BadSession())
+
+
+def test_real_silero_onnx_silence_noise_and_reset() -> None:
+    env_path = os.getenv("SILERO_VAD_ONNX_PATH")
+    model_path = Path(env_path) if env_path else DEFAULT_MODEL_PATH
+    if not model_path.exists():
+        pytest.skip("Real silero_vad.onnx model not present locally")
+
+    vad = SileroOnnxVAD(model_path)
+
+    # Silence should produce low speech probability (< 0.15)
+    silence = np.zeros(EXPECTED_FRAME_SAMPLES, dtype=np.float32)
+    probs_silence = [vad.predict(silence).probability for _ in range(10)]
+    assert max(probs_silence) < 0.15
+
+    # White noise at 0.03 RMS should not falsely trigger speech (< 0.35)
+    rng = np.random.default_rng(42)
+    probs_noise = [
+        vad.predict(rng.normal(0.0, 0.03, size=EXPECTED_FRAME_SAMPLES).astype(np.float32)).probability
+        for _ in range(10)
+    ]
+    assert max(probs_noise) < 0.35
+
+    # Reset must restore deterministic output on identical silence sequence
+    vad.reset()
+    first_after_reset = vad.predict(silence).probability
+    vad.reset()
+    second_after_reset = vad.predict(silence).probability
+    assert first_after_reset == pytest.approx(second_after_reset, abs=1e-6)

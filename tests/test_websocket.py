@@ -18,6 +18,7 @@ from app.main import (
     _audio_consumer_loop,
     _dispatch_outgoing,
     app,
+    session_manager,
 )
 from app.session import AudioQueueItem, SessionManager
 
@@ -59,15 +60,15 @@ def test_audio_websocket_speech_and_barge_in_flow() -> None:
 
     try:
         with client.websocket_connect(f"/ws/audio/{session_id}") as ws:
-            # Send 3 voiced frames -> expect speech_start
-            for seq in range(3):
+            # Send 7 voiced frames (224 ms >= 200 ms) -> expect speech_start
+            for seq in range(7):
                 ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=4000))
             ev_start = ws.receive_json()
             assert ev_start["type"] == "speech_start"
             assert ev_start["session_id"] == session_id
 
-            # Send 4 silent frames -> expect speech_end (128 ms hangover)
-            for seq in range(3, 7):
+            # Send 8 silent frames -> expect speech_end (256 ms hangover)
+            for seq in range(7, 15):
                 ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=0))
             ev_end = ws.receive_json()
             assert ev_end["type"] == "speech_end"
@@ -81,8 +82,8 @@ def test_audio_websocket_speech_and_barge_in_flow() -> None:
                     "turn_id": "turn_007",
                 }
             )
-            ws.send_bytes(_make_audio_packet(7, 8 * 32_000, amplitude=4000))
-            ws.send_bytes(_make_audio_packet(8, 9 * 32_000, amplitude=4000))
+            ws.send_bytes(_make_audio_packet(15, 16 * 32_000, amplitude=4000))
+            ws.send_bytes(_make_audio_packet(16, 17 * 32_000, amplitude=4000))
 
             events = [ws.receive_json(), ws.receive_json(), ws.receive_json()]
             types = [e["type"] for e in events]
@@ -269,3 +270,77 @@ def test_audio_consumer_exception_recovery_and_queue_accounting() -> None:
     q.task_done()
     assert err_ev["type"] == "session_error"
     assert "simulated inference failure" in str(err_ev["error"])
+
+
+def test_short_utterance_rejected_over_websocket_preserves_queue() -> None:
+    client = TestClient(app)
+    session_id = client.post("/api/session").json()["session_id"]
+
+    try:
+        with client.websocket_connect(f"/ws/audio/{session_id}") as ws:
+            # 3 voiced frames (96 ms < 200 ms) + 8 silent frames (256 ms)
+            for seq in range(3):
+                ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=4000))
+            assert ws.receive_json()["type"] == "speech_start"
+
+            for seq in range(3, 11):
+                ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=0))
+            rejected = ws.receive_json()
+            assert rejected["type"] == "short_utterance_rejected"
+            assert rejected["reason"] == "below_min_duration"
+
+        status = client.get(f"/api/session/{session_id}").json()
+        assert status["metrics"]["short_utterances_rejected"] == 1
+        assert status["metrics"]["completed_utterances_count"] == 0
+    finally:
+        client.delete(f"/api/session/{session_id}")
+
+
+def test_disconnect_during_speaking_and_hangover_finalizes_incomplete_utterance() -> None:
+    client = TestClient(app)
+
+    # 1) Stop while in SPEAKING state
+    sid1 = client.post("/api/session").json()["session_id"]
+    session1 = session_manager.get_session(sid1)
+    assert session1 is not None
+    with client.websocket_connect(f"/ws/audio/{sid1}") as ws:
+        for seq in range(5):
+            ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=4000))
+        assert ws.receive_json()["type"] == "speech_start"
+
+    status1 = client.get(f"/api/session/{sid1}").json()
+    assert status1["metrics"]["speech_start_count"] == 1
+    assert status1["metrics"]["speech_end_count"] == 0
+    assert status1["metrics"]["completed_utterances_count"] == 1
+    assert status1["metrics"]["utterance_queue_depth"] == 1
+
+    utt1 = session1.consume_utterance_nowait()
+    assert utt1 is not None
+    assert utt1.incomplete is True
+    assert utt1.reason == "session_disconnect"
+    assert client.delete(f"/api/session/{sid1}").status_code == 200
+
+    # 2) Stop while in ENDPOINT_PENDING (hangover) state
+    sid2 = client.post("/api/session").json()["session_id"]
+    session2 = session_manager.get_session(sid2)
+    assert session2 is not None
+    with client.websocket_connect(f"/ws/audio/{sid2}") as ws:
+        for seq in range(7):
+            ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=4000))
+        assert ws.receive_json()["type"] == "speech_start"
+        for seq in range(7, 10):
+            ws.send_bytes(_make_audio_packet(seq, (seq + 1) * 32_000, amplitude=0))
+
+    status2 = client.get(f"/api/session/{sid2}").json()
+    assert status2["metrics"]["speech_start_count"] == 1
+    assert status2["metrics"]["speech_end_count"] == 0
+    assert status2["metrics"]["completed_utterances_count"] == 1
+
+    utt2 = session2.consume_utterance_nowait()
+    assert utt2 is not None
+    assert utt2.incomplete is True
+    assert utt2.reason == "session_disconnect"
+    assert client.delete(f"/api/session/{sid2}").status_code == 200
+
+    # Repeated start/stop cycles leave zero active sessions
+    assert client.get("/health").json()["active_sessions"] == 0

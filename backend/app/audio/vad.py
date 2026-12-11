@@ -18,6 +18,7 @@ class VADResult:
 
     probability: float
     inference_ns: int
+    rms: float | None = None
 
 
 class VADEngine(Protocol):
@@ -194,4 +195,4 @@ class EnergyVAD:
         rms = float(np.sqrt(np.mean(np.square(samples_float32, dtype=np.float32))))
         prob = min(1.0, rms / self._scale_rms) if self._scale_rms > 0 else 0.0
         t_end = time.perf_counter_ns()
-        return VADResult(probability=prob, inference_ns=t_end - t_start)
+        return VADResult(probability=prob, inference_ns=t_end - t_start, rms=rms)

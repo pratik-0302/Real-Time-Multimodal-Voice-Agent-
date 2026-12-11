@@ -1,0 +1,501 @@
+"""TTSProvider abstraction, ElevenLabs streaming WebSocket implementation, and MockTTSProvider."""
+
+from abc import ABC, abstractmethod
+import asyncio
+import base64
+import binascii
+from collections.abc import AsyncIterator, Coroutine, Iterable
+from contextlib import suppress
+from dataclasses import dataclass, field
+import json
+import math
+import struct
+import time
+from typing import Any
+from urllib.parse import quote, urlencode
+
+import websockets
+from websockets.exceptions import WebSocketException
+
+from app.inference.config import (
+    ELEVENLABS_PCM_FORMATS,
+    InferenceLimitsConfig,
+    SUPPORTED_AUDIO_ENCODINGS,
+    SUPPORTED_CHANNELS,
+    SUPPORTED_SAMPLE_RATES,
+    TTSConfig,
+)
+
+
+class TTSError(RuntimeError):
+    """Base error raised by TTS providers."""
+
+
+class TTSTimeoutError(TTSError):
+    """Raised when a TTS provider stream times out."""
+
+
+class TTSValidationError(TTSError):
+    """Raised when TTS audio parameters, sequences, or payload alignment are invalid."""
+
+
+@dataclass(frozen=True, slots=True)
+class TTSRequest:
+    """Streaming TTS synthesis request consuming incremental text deltas."""
+
+    session_id: str
+    turn_id: str
+    request_id: str
+    text_stream: AsyncIterator[str] | Iterable[str]
+    cancel_event: asyncio.Event | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TTSAudioChunk:
+    """Validated incremental audio chunk or final EOS marker emitted by TTSProvider."""
+
+    audio: bytes
+    seq: int
+    sample_rate: int
+    channels: int
+    encoding: str
+    is_final: bool = False
+    timestamp_us: int = field(default_factory=lambda: time.perf_counter_ns() // 1000)
+    server_ns: int = field(default_factory=time.perf_counter_ns)
+
+
+def parse_elevenlabs_output_format(output_format: str) -> tuple[int, int, str]:
+    """Resolve ElevenLabs PCM format string into (sample_rate, channels, encoding)."""
+    parsed = ELEVENLABS_PCM_FORMATS.get(output_format)
+    if parsed is None:
+        raise TTSValidationError(f"Unsupported ElevenLabs PCM output format: {output_format!r}")
+    return parsed
+
+
+def validate_tts_audio_params(sample_rate: int, channels: int, encoding: str) -> None:
+    """Validate supported sample rate, channel count, and audio encoding."""
+    if sample_rate not in SUPPORTED_SAMPLE_RATES:
+        raise TTSValidationError(
+            f"Unsupported TTS sample rate {sample_rate}; supported={sorted(SUPPORTED_SAMPLE_RATES)}"
+        )
+    if channels not in SUPPORTED_CHANNELS:
+        raise TTSValidationError(
+            f"Unsupported TTS channel count {channels}; supported={sorted(SUPPORTED_CHANNELS)}"
+        )
+    if encoding not in SUPPORTED_AUDIO_ENCODINGS:
+        raise TTSValidationError(
+            f"Unsupported TTS encoding {encoding!r}; supported={sorted(SUPPORTED_AUDIO_ENCODINGS)}"
+        )
+
+
+def validate_tts_chunk(
+    chunk: TTSAudioChunk,
+    expected_seq: int,
+    max_payload_bytes: int = 256 * 1024,
+) -> None:
+    """Validate contiguous sequence, final marker semantics, and encoding-specific alignment."""
+    validate_tts_audio_params(chunk.sample_rate, chunk.channels, chunk.encoding)
+    if chunk.seq != expected_seq:
+        raise TTSValidationError(
+            f"Non-contiguous TTS chunk sequence: got {chunk.seq}, expected {expected_seq}"
+        )
+    if chunk.is_final:
+        if len(chunk.audio) != 0:
+            raise TTSValidationError(
+                f"Final TTS marker must have empty payload (got {len(chunk.audio)} bytes)"
+            )
+        return
+
+    if len(chunk.audio) == 0:
+        raise TTSValidationError("Non-final TTS chunk must have non-empty audio payload")
+    if len(chunk.audio) > max_payload_bytes:
+        raise TTSValidationError(
+            f"TTS chunk size ({len(chunk.audio)} bytes) exceeds max ({max_payload_bytes} bytes)"
+        )
+
+    bytes_per_sample = 2 if chunk.encoding == "pcm_s16le" else 4
+    frame_align = bytes_per_sample * chunk.channels
+    if len(chunk.audio) % frame_align != 0:
+        raise TTSValidationError(
+            f"TTS payload length ({len(chunk.audio)}) is not aligned to {frame_align}-byte "
+            f"{chunk.encoding} frames"
+        )
+
+
+async def _iter_text(text_stream: AsyncIterator[str] | Iterable[str]) -> AsyncIterator[str]:
+    if isinstance(text_stream, AsyncIterator):
+        async for item in text_stream:
+            yield item
+    else:
+        for item in text_stream:
+            yield item
+
+
+class TTSProvider(ABC):
+    """Provider-independent streaming TTS interface."""
+
+    @abstractmethod
+    async def stream_audio(self, request: TTSRequest) -> AsyncIterator[TTSAudioChunk]:
+        """Yield contiguous TTSAudioChunk items ending with an is_final=True marker."""
+        raise NotImplementedError
+        if False:  # pragma: no cover
+            yield  # type: ignore[misc]
+
+
+class ElevenLabsTTSProvider(TTSProvider):
+    """ElevenLabs WebSocket stream-input TTS provider returning raw PCM chunks."""
+
+    WS_BASE_URL = "wss://api.elevenlabs.io/v1/text-to-speech"
+
+    def __init__(
+        self,
+        config: TTSConfig,
+        limits: InferenceLimitsConfig | None = None,
+        connect_fn=None,
+    ) -> None:
+        if not config.elevenlabs_api_key.strip():
+            raise TTSValidationError(
+                "ELEVENLABS_API_KEY must be configured for ElevenLabsTTSProvider"
+            )
+        self._config = config
+        self._limits = limits or InferenceLimitsConfig()
+        self._connect_fn = connect_fn or websockets.connect
+        self._sample_rate, self._channels, self._encoding = parse_elevenlabs_output_format(
+            config.elevenlabs_output_format
+        )
+
+    def build_uri(self) -> str:
+        voice_seg = quote(self._config.elevenlabs_voice_id, safe="")
+        query = urlencode(
+            {
+                "model_id": self._config.elevenlabs_model_id,
+                "output_format": self._config.elevenlabs_output_format,
+            }
+        )
+        return f"{self.WS_BASE_URL}/{voice_seg}/stream-input?{query}"
+
+    def build_bos_payload(self) -> dict[str, object]:
+        """Required ElevenLabs BOS configuration frame sent before any text deltas."""
+        return {
+            "text": " ",
+            "voice_settings": {
+                "stability": self._config.stability,
+                "similarity_boost": self._config.similarity_boost,
+            },
+            "xi_api_key": self._config.elevenlabs_api_key,
+        }
+
+    async def _run_cancellable(
+        self,
+        coro: Coroutine[Any, Any, Any],
+        cancel_event: asyncio.Event | None,
+        timeout_s: float,
+    ) -> tuple[bool, Any]:
+        """Run a coroutine raced against cancel_event and timeout_s."""
+        if cancel_event is not None and cancel_event.is_set():
+            coro.close()
+            return True, None
+        op_task = asyncio.create_task(coro)
+        cancel_task = (
+            asyncio.create_task(cancel_event.wait())
+            if cancel_event is not None
+            else None
+        )
+        wait_set: set[asyncio.Task[Any]] = (
+            {op_task, cancel_task} if cancel_task is not None else {op_task}
+        )
+        try:
+            done, pending = await asyncio.wait(
+                wait_set,
+                timeout=timeout_s,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for p in pending:
+                p.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await p
+            if not done:
+                raise TTSTimeoutError(
+                    f"ElevenLabs TTS operation timed out after {timeout_s}s"
+                )
+            if cancel_task is not None and cancel_task in done:
+                return True, None
+            return False, op_task.result()
+        except BaseException:
+            if not op_task.done():
+                op_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await op_task
+            if cancel_task is not None and not cancel_task.done():
+                cancel_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await cancel_task
+            raise
+
+    async def stream_audio(self, request: TTSRequest) -> AsyncIterator[TTSAudioChunk]:
+        uri = self.build_uri()
+        headers = {"xi-api-key": self._config.elevenlabs_api_key}
+        seq = 0
+        sender_task: asyncio.Task[None] | None = None
+        recv_task: asyncio.Task[Any] | None = None
+        cancel_task: asyncio.Task[bool] | None = None
+        saw_is_final = False
+        cancelled = False
+
+        try:
+            async with self._connect_fn(
+                uri,
+                additional_headers=headers,
+                open_timeout=self._config.timeout_s,
+                close_timeout=2.0,
+            ) as ws:
+                # 1. Send required BOS configuration handshake before any text deltas.
+                cancelled, _ = await self._run_cancellable(
+                    ws.send(json.dumps(self.build_bos_payload())),
+                    request.cancel_event,
+                    self._config.timeout_s,
+                )
+                if cancelled:
+                    return
+
+                async def _send_text() -> None:
+                    async for segment in _iter_text(request.text_stream):
+                        if request.cancel_event is not None and request.cancel_event.is_set():
+                            return
+                        if segment:
+                            c_flag, _ = await self._run_cancellable(
+                                ws.send(
+                                    json.dumps(
+                                        {"text": segment, "try_trigger_generation": True}
+                                    )
+                                ),
+                                request.cancel_event,
+                                self._config.timeout_s,
+                            )
+                            if c_flag:
+                                return
+                    if request.cancel_event is None or not request.cancel_event.is_set():
+                        await self._run_cancellable(
+                            ws.send(json.dumps({"text": ""})),
+                            request.cancel_event,
+                            self._config.timeout_s,
+                        )
+
+                sender_task = asyncio.create_task(_send_text())
+                if request.cancel_event is not None:
+                    cancel_task = asyncio.create_task(request.cancel_event.wait())
+
+                while True:
+                    if request.cancel_event is not None and request.cancel_event.is_set():
+                        cancelled = True
+                        return
+
+                    recv_task = asyncio.create_task(ws.recv())
+                    wait_set: set[asyncio.Task[Any]] = {recv_task}
+                    if not sender_task.done():
+                        wait_set.add(sender_task)
+                    if cancel_task is not None and not cancel_task.done():
+                        wait_set.add(cancel_task)
+
+                    done, _ = await asyncio.wait(
+                        wait_set,
+                        timeout=self._config.timeout_s,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if not done:
+                        raise TTSTimeoutError(
+                            f"ElevenLabs TTS timed out after {self._config.timeout_s}s"
+                        )
+
+                    if cancel_task is not None and cancel_task in done:
+                        cancelled = True
+                        return
+
+                    if sender_task in done:
+                        sender_exc = sender_task.exception()
+                        if sender_exc is not None:
+                            raise sender_exc
+                        if recv_task not in done:
+                            # Sender completed cleanly; continue awaiting recv_task (and cancel_task)
+                            wait_recv: set[asyncio.Task[Any]] = {recv_task}
+                            if cancel_task is not None and not cancel_task.done():
+                                wait_recv.add(cancel_task)
+                            done2, _ = await asyncio.wait(
+                                wait_recv,
+                                timeout=self._config.timeout_s,
+                                return_when=asyncio.FIRST_COMPLETED,
+                            )
+                            if not done2:
+                                raise TTSTimeoutError(
+                                    f"ElevenLabs TTS timed out after {self._config.timeout_s}s"
+                                )
+                            if cancel_task is not None and cancel_task in done2:
+                                cancelled = True
+                                return
+
+                    try:
+                        raw_msg = recv_task.result()
+                    except websockets.exceptions.ConnectionClosed:
+                        break
+                    finally:
+                        recv_task = None
+
+                    if isinstance(raw_msg, bytes):
+                        raw_msg = raw_msg.decode("utf-8", errors="replace")
+
+                    try:
+                        payload = json.loads(raw_msg)
+                    except json.JSONDecodeError as exc:
+                        raise TTSError(f"Malformed ElevenLabs JSON frame: {exc}") from exc
+
+                    if payload.get("error"):
+                        raise TTSError(f"ElevenLabs API error: {payload['error']}")
+
+                    audio_b64 = payload.get("audio")
+                    if isinstance(audio_b64, str) and audio_b64:
+                        try:
+                            pcm_bytes = base64.b64decode(audio_b64, validate=True)
+                        except (binascii.Error, ValueError) as exc:
+                            raise TTSError(
+                                f"Invalid Base64 audio payload from ElevenLabs: {exc}"
+                            ) from exc
+                        if pcm_bytes:
+                            chunk = TTSAudioChunk(
+                                audio=pcm_bytes,
+                                seq=seq,
+                                sample_rate=self._sample_rate,
+                                channels=self._channels,
+                                encoding=self._encoding,
+                                is_final=False,
+                            )
+                            validate_tts_chunk(
+                                chunk,
+                                expected_seq=seq,
+                                max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+                            )
+                            yield chunk
+                            seq += 1
+
+                    if payload.get("isFinal") is True:
+                        saw_is_final = True
+                        break
+
+                if cancelled:
+                    return
+
+                if not sender_task.done():
+                    await sender_task
+                else:
+                    sender_exc = sender_task.exception()
+                    if sender_exc is not None:
+                        raise sender_exc
+
+                if not saw_is_final:
+                    raise TTSError(
+                        "ElevenLabs WebSocket closed prematurely without isFinal: true"
+                    )
+
+                final_marker = TTSAudioChunk(
+                    audio=b"",
+                    seq=seq,
+                    sample_rate=self._sample_rate,
+                    channels=self._channels,
+                    encoding=self._encoding,
+                    is_final=True,
+                )
+                validate_tts_chunk(final_marker, expected_seq=seq)
+                yield final_marker
+        except asyncio.TimeoutError as exc:
+            raise TTSTimeoutError(
+                f"ElevenLabs TTS timed out after {self._config.timeout_s}s"
+            ) from exc
+        except WebSocketException as exc:
+            raise TTSError(f"ElevenLabs WebSocket error: {type(exc).__name__}") from exc
+        finally:
+            for task in (recv_task, cancel_task, sender_task):
+                if task is not None and not task.done():
+                    task.cancel()
+                if task is not None:
+                    with suppress(asyncio.CancelledError, Exception):
+                        await task
+
+
+class MockTTSProvider(TTSProvider):
+    """Deterministic async mock TTS provider emitting valid PCM chunks + final marker."""
+
+    def __init__(
+        self,
+        sample_rate: int = 24000,
+        channels: int = 1,
+        encoding: str = "pcm_s16le",
+        chunk_duration_ms: int = 20,
+        chunk_delay_s: float = 0.0,
+        fail_with: Exception | None = None,
+        limits: InferenceLimitsConfig | None = None,
+    ) -> None:
+        validate_tts_audio_params(sample_rate, channels, encoding)
+        self._sample_rate = sample_rate
+        self._channels = channels
+        self._encoding = encoding
+        self._chunk_duration_ms = chunk_duration_ms
+        self._chunk_delay_s = chunk_delay_s
+        self._fail_with = fail_with
+        self._limits = limits or InferenceLimitsConfig()
+
+    def _synth_tone_chunk(self, freq_hz: float = 440.0) -> bytes:
+        n_samples = max(1, (self._sample_rate * self._chunk_duration_ms) // 1000)
+        if self._encoding == "pcm_s16le":
+            samples = [
+                int(6000 * math.sin(2.0 * math.pi * freq_hz * i / self._sample_rate))
+                for i in range(n_samples)
+                for _ in range(self._channels)
+            ]
+            return struct.pack(f"<{len(samples)}h", *samples)
+        samples_f = [
+            0.2 * math.sin(2.0 * math.pi * freq_hz * i / self._sample_rate)
+            for i in range(n_samples)
+            for _ in range(self._channels)
+        ]
+        return struct.pack(f"<{len(samples_f)}f", *samples_f)
+
+    async def stream_audio(self, request: TTSRequest) -> AsyncIterator[TTSAudioChunk]:
+        if self._fail_with is not None:
+            raise self._fail_with
+
+        seq = 0
+        async for segment in _iter_text(request.text_stream):
+            if request.cancel_event is not None and request.cancel_event.is_set():
+                return
+            if not segment.strip():
+                continue
+            if self._chunk_delay_s > 0:
+                await asyncio.sleep(self._chunk_delay_s)
+            if request.cancel_event is not None and request.cancel_event.is_set():
+                return
+            pcm = self._synth_tone_chunk()
+            chunk = TTSAudioChunk(
+                audio=pcm,
+                seq=seq,
+                sample_rate=self._sample_rate,
+                channels=self._channels,
+                encoding=self._encoding,
+                is_final=False,
+            )
+            validate_tts_chunk(
+                chunk,
+                expected_seq=seq,
+                max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+            )
+            yield chunk
+            seq += 1
+
+        final_marker = TTSAudioChunk(
+            audio=b"",
+            seq=seq,
+            sample_rate=self._sample_rate,
+            channels=self._channels,
+            encoding=self._encoding,
+            is_final=True,
+        )
+        validate_tts_chunk(final_marker, expected_seq=seq)
+        yield final_marker

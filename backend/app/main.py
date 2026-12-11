@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
 from app.audio.diagnostics import VADFrameDiagnostics
@@ -286,6 +287,8 @@ def _dispatch_outgoing(
             backpressure_close.set()
         return False
 
+
+load_dotenv(override=False)
 
 app = FastAPI(
     title="Real-Time Multimodal Voice Agent",

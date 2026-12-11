@@ -141,7 +141,9 @@ def test_binary_audio_framing_roundtrip_and_malformed_headers() -> None:
         parse_tts_audio_frame(bad_hdr + b"\x00\x01\x02")
 
 
-def test_end_to_end_mock_vlm_tts_websocket_pipeline() -> None:
+def test_end_to_end_mock_vlm_tts_websocket_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VLM_PROVIDER", "mock")
+    monkeypatch.setenv("TTS_PROVIDER", "mock")
     client = TestClient(app)
     sid = client.post("/api/session").json()["session_id"]
 

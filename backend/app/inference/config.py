@@ -74,7 +74,7 @@ class VLMConfig:
 
     provider: VLMProviderMode = "mock"
     gemini_api_key: str = field(default="", repr=False)
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     timeout_s: float = 15.0
     system_prompt: str = (
         "You are a concise, helpful real-time multimodal voice assistant. "
@@ -194,7 +194,7 @@ class InferenceConfig:
         vlm_cfg = VLMConfig(
             provider=raw_vlm,  # type: ignore[arg-type]
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
-            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
             timeout_s=vlm_timeout,
         )
         tts_cfg = TTSConfig(

@@ -306,6 +306,7 @@ class SessionInferenceCoordinator:
 
     async def _run_turn(self, turn: _ActiveTurn, utterance: CompletedUtterance) -> None:
         sid = self._session.session_id
+        turn_start_ns = time.perf_counter_ns()
         vlm_task: asyncio.Task[None] | None = None
         tts_task: asyncio.Task[None] | None = None
 
@@ -433,6 +434,9 @@ class SessionInferenceCoordinator:
                         if final_usage is not None
                         else None
                     )
+                    self._session.metrics.vlm_total_ns.append(
+                        time.perf_counter_ns() - vlm_start_ns
+                    )
                     self._dispatch_json(
                         {
                             "type": "vlm_completed",
@@ -465,6 +469,7 @@ class SessionInferenceCoordinator:
             async def _tts_consumer() -> None:
                 tts_start_ns = time.perf_counter_ns()
                 tts_started_emitted = False
+                first_audio_enqueued = False
                 expected_seq = 0
                 total_audio_chunks = 0
 
@@ -549,6 +554,11 @@ class SessionInferenceCoordinator:
                             if not turn.cancel_event.is_set():
                                 self.cancel_active_turn(reason="audio_queue_saturated")
                             return
+                        if not first_audio_enqueued and not chunk.is_final:
+                            first_audio_enqueued = True
+                            self._session.metrics.pipeline_first_audio_enqueue_ns.append(
+                                time.perf_counter_ns() - turn_start_ns
+                            )
                         if not chunk.is_final:
                             total_audio_chunks += 1
                 finally:

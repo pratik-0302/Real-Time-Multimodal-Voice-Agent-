@@ -86,7 +86,11 @@ class SessionMetrics:
     )
     video_selection_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     vlm_ttft_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_total_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     tts_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    pipeline_first_audio_enqueue_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
 
     def record_vad_ns(self, duration_ns: int) -> None:
         self.vad_inference_ns.append(duration_ns)
@@ -174,5 +178,9 @@ class SessionMetrics:
             ),
             "video_selection": summarize_ns_to_ms(list(self.video_selection_ns)),
             "vlm_ttft": summarize_ns_to_ms(list(self.vlm_ttft_ns)),
+            "vlm_total": summarize_ns_to_ms(list(self.vlm_total_ns)),
             "tts_ttfb": summarize_ns_to_ms(list(self.tts_ttfb_ns)),
+            "pipeline_first_audio_enqueue": summarize_ns_to_ms(
+                list(self.pipeline_first_audio_enqueue_ns)
+            ),
         }

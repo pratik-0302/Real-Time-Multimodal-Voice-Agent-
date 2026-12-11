@@ -28,9 +28,13 @@ export interface ParsedBinaryAudioFrame {
 export interface BrowserTurnLatencyMetrics {
   turnId: string;
   requestId: string;
+  lastVoicedSampleMs: number | null;
   firstAudioReceivedMs: number | null;
   firstAudioScheduledMs: number | null;
   estimatedFirstAudibleMs: number | null;
+  ttfabRecvMs: number | null;
+  ttfapEstMs: number | null;
+  cancellationLatencyMs: number | null;
   outputLatencySource: "outputLatency" | "baseLatency" | "none";
 }
 
@@ -176,6 +180,7 @@ export class StreamingAudioPlayer {
   private scheduledEndPerfMs = 0;
   private turnGeneration = 0;
   private completionTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastVoicedSampleMs: number | null = null;
   private latency: BrowserTurnLatencyMetrics | null = null;
 
   constructor(playback: PlaybackStateController, options: StreamingAudioPlayerOptions = {}) {
@@ -205,6 +210,13 @@ export class StreamingAudioPlayer {
     this.playback.markEnded(turnId);
   }
 
+  recordLastVoicedSample(ms: number): void {
+    this.lastVoicedSampleMs = ms;
+    if (this.latency && this.latency.lastVoicedSampleMs === null) {
+      this.latency.lastVoicedSampleMs = ms;
+    }
+  }
+
   startTurn(turnId: string, turnSeq: number, requestId: string): void {
     this.clearCompletionTimer();
     this.turnGeneration += 1;
@@ -218,9 +230,13 @@ export class StreamingAudioPlayer {
     this.latency = {
       turnId,
       requestId,
+      lastVoicedSampleMs: this.lastVoicedSampleMs,
       firstAudioReceivedMs: null,
       firstAudioScheduledMs: null,
       estimatedFirstAudibleMs: null,
+      ttfabRecvMs: null,
+      ttfapEstMs: null,
+      cancellationLatencyMs: null,
       outputLatencySource: "none",
     };
   }
@@ -261,6 +277,9 @@ export class StreamingAudioPlayer {
     const now = this.nowMs();
     if (this.latency && this.latency.firstAudioReceivedMs === null && !frame.isFinal) {
       this.latency.firstAudioReceivedMs = now;
+      if (this.latency.lastVoicedSampleMs !== null) {
+        this.latency.ttfabRecvMs = now - this.latency.lastVoicedSampleMs;
+      }
     }
 
     this.expectedChunkSeq += 1;
@@ -336,12 +355,21 @@ export class StreamingAudioPlayer {
       this.latency.estimatedFirstAudibleMs = scheduledMs;
       this.latency.outputLatencySource = "none";
     }
+    if (this.latency.lastVoicedSampleMs !== null && this.latency.estimatedFirstAudibleMs !== null) {
+      this.latency.ttfapEstMs =
+        this.latency.estimatedFirstAudibleMs - this.latency.lastVoicedSampleMs;
+    }
   }
 
   cancelTurn(turnId?: string): void {
+    const cancelReqMs = this.nowMs();
     this.clearCompletionTimer();
     this.turnGeneration += 1;
     this.playback.stopAndFlush(turnId);
+    const cancelDoneMs = this.nowMs();
+    if (this.latency && (!turnId || turnId === this.latency.turnId)) {
+      this.latency.cancellationLatencyMs = cancelDoneMs - cancelReqMs;
+    }
     if (!turnId || turnId === this.activeTurnId) {
       this.activeTurnId = null;
       this.activeTurnSeq = null;

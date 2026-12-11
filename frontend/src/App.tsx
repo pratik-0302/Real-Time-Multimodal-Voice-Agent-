@@ -57,9 +57,15 @@ export default function App() {
       audioWs = new AudioSocketClient(sid, wsBase, playbackRef.current, {
         onServerEvent: (ev: AudioServerEvent) => {
           if (ev.type === "inference_started") {
+            playerRef.current.recordLastVoicedSample(ev.last_voiced_timestamp_us / 1000);
             playerRef.current.startTurn(ev.turn_id, ev.turn_seq, ev.request_id);
           } else if (ev.type === "inference_cancelled" || ev.type === "stop_playback") {
             playerRef.current.cancelTurn(ev.turn_id);
+          } else if (ev.type === "tts_completed") {
+            const lat = playerRef.current.currentLatencyMetrics;
+            if (lat) {
+              logEvent(`browser_latency=${JSON.stringify(lat)}`);
+            }
           }
           logEvent(JSON.stringify(ev));
         },

@@ -45,7 +45,13 @@ export async function startVideoCapture(
   videoEl.muted = true;
   videoEl.playsInline = true;
   videoEl.srcObject = stream;
-  await videoEl.play();
+  try {
+    await videoEl.play();
+  } catch (err) {
+    stream.getTracks().forEach((track) => track.stop());
+    videoEl.srcObject = null;
+    throw err;
+  }
 
   const encoder = new CanvasFrameEncoder();
   let sequence = 0;

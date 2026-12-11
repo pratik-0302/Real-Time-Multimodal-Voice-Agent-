@@ -448,3 +448,68 @@ test("StreamingAudioPlayer handles empty final marker, already-elapsed audio, mu
   await fallbackPlayer.close();
   await player.close();
 });
+
+test("pcmChunkProcessor.js exists in public/ and parses as valid JS without TS syntax", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const url = await import("node:url");
+  const here = path.dirname(url.fileURLToPath(import.meta.url));
+  const workletPath = path.resolve(here, "../public/pcmChunkProcessor.js");
+  const src = fs.readFileSync(workletPath, "utf-8");
+  assert.match(src, /registerProcessor\("pcm-chunk-processor",\s*PcmChunkProcessor\)/);
+  assert.doesNotMatch(src, /import\s+.*resamplerChunker/);
+  // Valid JS syntax check via Function constructor (mocking AudioWorkletProcessor global)
+  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", "currentFrame", src);
+});
+
+test("StreamingAudioPlayer.cancelTurn ignores stale turnId without clearing active completion timer", async () => {
+  const ctrl = new PlaybackStateController();
+  let fakeNow = 2000;
+  let fakeCtxTime = 0;
+
+  const fakeAudioCtx = {
+    get currentTime() {
+      return fakeCtxTime;
+    },
+    baseLatency: 0.01,
+    destination: {},
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      return { duration: length / sampleRate, copyToChannel() {} };
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {},
+        start() {},
+        stop() {},
+        disconnect() {},
+        onended: null,
+      };
+    },
+    async close() {},
+  } as unknown as AudioContext;
+
+  const player = new StreamingAudioPlayer(ctrl, {
+    nowMs: () => fakeNow,
+    audioContext: fakeAudioCtx,
+  });
+  const reqId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const payload60ms = new Uint8Array(Math.floor(24000 * 0.06) * 2);
+
+  player.startTurn("turn_2", 2, reqId);
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload60ms })
+  );
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 1, isFinal: true, payloadBytes: new Uint8Array(0) })
+  );
+  assert.equal(ctrl.isPlaying, true);
+
+  // Late cancellation for an older turn must NOT cancel turn_2's scheduled completion
+  player.cancelTurn("turn_1");
+  assert.equal(ctrl.isPlaying, true);
+
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(ctrl.isPlaying, false);
+  await player.close();
+});

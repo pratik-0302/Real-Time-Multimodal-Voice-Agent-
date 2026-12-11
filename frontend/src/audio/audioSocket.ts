@@ -98,12 +98,31 @@ export type AudioServerEvent =
       reason: string;
     }
   | {
+      type: "asr_partial";
+      session_id: string;
+      stream_id: string;
+      text: string;
+      seq: number;
+      is_final: boolean;
+    }
+  | {
+      type: "asr_final";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      text: string;
+      is_final: boolean;
+    }
+  | {
       type: "inference_error";
       session_id: string;
       turn_id: string;
       turn_seq: number;
       request_id: string;
       stage: string;
+      error_code?: string;
+      recoverable?: boolean;
+      retry_after_s?: number;
       error: string;
     };
 
@@ -136,10 +155,12 @@ export class AudioSocketClient {
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
+      let settled = false;
       const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}?inference=1`);
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {
+        settled = true;
         this.ws = ws;
         this.handlers.onOpen?.();
         resolve();
@@ -147,7 +168,8 @@ export class AudioSocketClient {
 
       ws.onerror = (err) => {
         this.handlers.onError?.(err);
-        if (ws.readyState !== WebSocket.OPEN) {
+        if (!settled && ws.readyState !== WebSocket.OPEN) {
+          settled = true;
           reject(err);
         }
       };
@@ -155,6 +177,10 @@ export class AudioSocketClient {
       ws.onclose = (ev) => {
         this.ws = null;
         this.handlers.onClose?.(ev);
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Audio WebSocket closed before open (code=${ev.code})`));
+        }
       };
 
       ws.onmessage = (msg: MessageEvent<string | ArrayBuffer>) => {

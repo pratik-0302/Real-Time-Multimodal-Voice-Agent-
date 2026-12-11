@@ -4,16 +4,20 @@ from abc import ABC, abstractmethod
 import asyncio
 import base64
 import binascii
-from collections.abc import AsyncIterator, Coroutine, Iterable
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 import json
 import math
+from pathlib import Path
+import re
 import struct
+import threading
 import time
 from typing import Any
 from urllib.parse import quote, urlencode
 
+import httpx
 import websockets
 from websockets.exceptions import WebSocketException
 
@@ -500,6 +504,469 @@ class MockTTSProvider(TTSProvider):
             sample_rate=self._sample_rate,
             channels=self._channels,
             encoding=self._encoding,
+            is_final=True,
+        )
+        validate_tts_chunk(final_marker, expected_seq=seq)
+        yield final_marker
+
+
+class GeminiTTSProvider(TTSProvider):
+    """Google Gemini REST SSE streaming TTS provider (audio/l16 24 kHz mono PCM)."""
+
+    BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+    _RATE_RE = re.compile(r"rate=(\d+)")
+    _CH_RE = re.compile(r"channels=(\d+)")
+
+    def __init__(
+        self,
+        config: TTSConfig,
+        limits: InferenceLimitsConfig | None = None,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not config.gemini_api_key.strip():
+            raise TTSValidationError(
+                "GEMINI_API_KEY must be configured for GeminiTTSProvider"
+            )
+        self._config = config
+        self._limits = limits or InferenceLimitsConfig()
+        self._external_client = client
+
+    def build_url(self) -> str:
+        model_seg = quote(self._config.gemini_tts_model, safe="")
+        return f"{self.BASE_URL}/{model_seg}:streamGenerateContent?alt=sse"
+
+    def _parse_mime(self, mime_type: str | None) -> tuple[int, int, str]:
+        sr = 24000
+        ch = 1
+        if mime_type:
+            m_rate = self._RATE_RE.search(mime_type)
+            if m_rate:
+                sr = int(m_rate.group(1))
+            m_ch = self._CH_RE.search(mime_type)
+            if m_ch:
+                ch = int(m_ch.group(1))
+        return sr, ch, "pcm_s16le"
+
+    async def stream_audio(self, request: TTSRequest) -> AsyncIterator[TTSAudioChunk]:
+        url = self.build_url()
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._config.gemini_api_key,
+        }
+        own_client = self._external_client is None
+        client = self._external_client or httpx.AsyncClient(
+            timeout=httpx.Timeout(self._config.timeout_s)
+        )
+        seq = 0
+        last_sr = 24000
+        last_ch = 1
+        last_enc = "pcm_s16le"
+
+        try:
+            async for segment in _iter_text(request.text_stream):
+                if request.cancel_event is not None and request.cancel_event.is_set():
+                    return
+                if not segment.strip():
+                    continue
+
+                body = {
+                    "contents": [{"role": "user", "parts": [{"text": segment}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": {
+                                "prebuiltVoiceConfig": {
+                                    "voiceName": self._config.gemini_voice_name
+                                }
+                            }
+                        },
+                    },
+                }
+
+                async with client.stream("POST", url, headers=headers, json=body) as resp:
+                    if resp.status_code >= 400:
+                        err_text = (await resp.aread()).decode("utf-8", errors="replace")
+                        raise TTSError(
+                            f"Gemini TTS API error HTTP {resp.status_code}: {err_text[:300]}"
+                        )
+
+                    lines_iter = resp.aiter_lines().__aiter__()
+                    cancel_task = (
+                        asyncio.create_task(request.cancel_event.wait())
+                        if request.cancel_event is not None
+                        else None
+                    )
+                    try:
+                        while True:
+                            if request.cancel_event is not None and request.cancel_event.is_set():
+                                await resp.aclose()
+                                return
+                            next_task = asyncio.create_task(lines_iter.__anext__())
+                            wait_set: set[asyncio.Task[Any]] = (
+                                {next_task, cancel_task}
+                                if cancel_task is not None and not cancel_task.done()
+                                else {next_task}
+                            )
+                            try:
+                                done, _ = await asyncio.wait(
+                                    wait_set, return_when=asyncio.FIRST_COMPLETED
+                                )
+                            finally:
+                                if not next_task.done():
+                                    next_task.cancel()
+                                    with suppress(asyncio.CancelledError, StopAsyncIteration, Exception):
+                                        await next_task
+                            if cancel_task is not None and cancel_task in done:
+                                await resp.aclose()
+                                return
+                            try:
+                                line = next_task.result()
+                            except StopAsyncIteration:
+                                break
+
+                            if not line or not line.startswith("data:"):
+                                continue
+                            raw_json = line[5:].strip()
+                            if not raw_json or raw_json == "[DONE]":
+                                continue
+                            try:
+                                event = json.loads(raw_json)
+                            except json.JSONDecodeError as exc:
+                                raise TTSError(f"Malformed Gemini TTS SSE JSON: {exc}") from exc
+
+                            if "error" in event and event["error"]:
+                                err_obj = event["error"]
+                                if isinstance(err_obj, dict):
+                                    msg = str(err_obj.get("message", "Unknown Gemini TTS SSE error"))
+                                    raise TTSError(f"Gemini TTS SSE error: {msg[:300]}")
+                                raise TTSError(f"Gemini TTS SSE error: {str(err_obj)[:300]}")
+
+                            candidates = event.get("candidates")
+                            if not isinstance(candidates, list) or not candidates:
+                                continue
+                            content = (
+                                candidates[0].get("content")
+                                if isinstance(candidates[0], dict)
+                                else None
+                            )
+                            if not isinstance(content, dict):
+                                continue
+                            for part in content.get("parts") or []:
+                                if not isinstance(part, dict):
+                                    continue
+                                inline = part.get("inlineData")
+                                if not isinstance(inline, dict):
+                                    continue
+                                audio_b64 = inline.get("data")
+                                if not isinstance(audio_b64, str) or not audio_b64:
+                                    continue
+                                try:
+                                    pcm_bytes = base64.b64decode(audio_b64, validate=True)
+                                except (binascii.Error, ValueError) as exc:
+                                    raise TTSError(
+                                        f"Invalid Base64 audio payload from Gemini TTS: {exc}"
+                                    ) from exc
+                                if not pcm_bytes:
+                                    continue
+                                sr, ch, enc = self._parse_mime(inline.get("mimeType"))
+                                last_sr, last_ch, last_enc = sr, ch, enc
+                                chunk = TTSAudioChunk(
+                                    audio=pcm_bytes,
+                                    seq=seq,
+                                    sample_rate=sr,
+                                    channels=ch,
+                                    encoding=enc,
+                                    is_final=False,
+                                )
+                                validate_tts_chunk(
+                                    chunk,
+                                    expected_seq=seq,
+                                    max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+                                )
+                                yield chunk
+                                seq += 1
+                    finally:
+                        if cancel_task is not None and not cancel_task.done():
+                            cancel_task.cancel()
+                            with suppress(asyncio.CancelledError):
+                                await cancel_task
+
+            if request.cancel_event is not None and request.cancel_event.is_set():
+                return
+
+            final_marker = TTSAudioChunk(
+                audio=b"",
+                seq=seq,
+                sample_rate=last_sr,
+                channels=last_ch,
+                encoding=last_enc,
+                is_final=True,
+            )
+            validate_tts_chunk(final_marker, expected_seq=seq)
+            yield final_marker
+        except httpx.TimeoutException as exc:
+            raise TTSTimeoutError(
+                f"Gemini TTS request timed out after {self._config.timeout_s}s"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise TTSError(f"Gemini TTS HTTP error: {type(exc).__name__}") from exc
+        finally:
+            if own_client:
+                await client.aclose()
+
+
+_PIPER_CACHE_LOCK = threading.Lock()
+_PIPER_SYNTH_LOCK = threading.Lock()
+_PIPER_VOICE_CACHE: dict[tuple[str, str], Any] = {}
+_PIPER_LOAD_LOCKS: dict[tuple[int, tuple[str, str]], asyncio.Lock] = {}
+
+
+def clear_piper_voice_cache() -> None:
+    """Clear cached PiperVoice instances (primarily for tests)."""
+    with _PIPER_CACHE_LOCK:
+        _PIPER_VOICE_CACHE.clear()
+        _PIPER_LOAD_LOCKS.clear()
+
+
+def _default_piper_voice_loader(model_path: str, config_path: str | None) -> Any:
+    try:
+        from piper_tts import PiperVoice
+    except ImportError as exc:
+        raise TTSError(
+            "piper-tts is not installed; install piper-tts to use TTS_PROVIDER='piper'"
+        ) from exc
+
+    resolved_model = Path(model_path)
+    if not resolved_model.is_file():
+        raise TTSError(f"Piper ONNX model not found: {resolved_model}")
+    resolved_cfg = Path(config_path) if config_path else Path(f"{model_path}.json")
+    if not resolved_cfg.is_file():
+        raise TTSError(f"Piper voice config not found: {resolved_cfg}")
+
+    try:
+        return PiperVoice.load(resolved_model, config_path=resolved_cfg, use_cuda=False)
+    except Exception as exc:
+        raise TTSError(f"Failed to load Piper voice model: {exc}") from exc
+
+
+def _synthesize_piper_pcm(voice: Any, text: str) -> tuple[bytes, int, int]:
+    """Run synchronous Piper ONNX synthesis and return (pcm16_bytes, sample_rate, channels)."""
+    pcm_parts: list[bytes] = []
+    sample_rate = 22050
+    channels = 1
+    with _PIPER_SYNTH_LOCK:
+        for chunk in voice.synthesize(text):
+            sample_rate = int(getattr(chunk, "sample_rate", sample_rate))
+            channels = int(getattr(chunk, "sample_channels", channels))
+            raw = getattr(chunk, "audio_int16_bytes", None)
+            if raw is None:
+                audio_f32 = getattr(chunk, "audio_float_array", None)
+                if audio_f32 is not None:
+                    import numpy as np
+
+                    pcm16 = (np.clip(audio_f32, -1.0, 1.0) * 32767.0).astype("<i2")
+                    raw = pcm16.tobytes()
+                else:
+                    raw = b""
+            if raw:
+                pcm_parts.append(bytes(raw))
+    return b"".join(pcm_parts), sample_rate, channels
+
+
+class PiperTTSProvider(TTSProvider):
+    """Local CPU streaming TTS adapter backed by Piper ONNX (piper-tts)."""
+
+    def __init__(
+        self,
+        config: TTSConfig,
+        limits: InferenceLimitsConfig | None = None,
+        voice_loader: Callable[[str, str | None], Any] | None = None,
+    ) -> None:
+        self._config = config
+        self._limits = limits or InferenceLimitsConfig()
+        self._voice_loader = voice_loader or _default_piper_voice_loader
+        self._load_lock = asyncio.Lock()
+        self._voice: Any | None = None
+
+    async def prewarm(self) -> None:
+        """Load and cache the Piper voice without blocking the event loop."""
+        await self._get_or_load_voice()
+
+    def _get_shared_load_lock(self, cache_key: tuple[str, str]) -> asyncio.Lock:
+        if self._voice_loader is not _default_piper_voice_loader:
+            return self._load_lock
+        loop_id = id(asyncio.get_running_loop())
+        lock_key = (loop_id, cache_key)
+        with _PIPER_CACHE_LOCK:
+            lock = _PIPER_LOAD_LOCKS.get(lock_key)
+            if lock is None:
+                lock = asyncio.Lock()
+                _PIPER_LOAD_LOCKS[lock_key] = lock
+            return lock
+
+    async def _get_or_load_voice(self) -> Any:
+        if self._voice is not None:
+            return self._voice
+        model_key = str(Path(self._config.piper_model_path).resolve())
+        cfg_raw = self._config.piper_config_path.strip()
+        cfg_key = str(Path(cfg_raw).resolve()) if cfg_raw else f"{model_key}.json"
+        cache_key = (model_key, cfg_key)
+
+        if self._voice_loader is _default_piper_voice_loader:
+            with _PIPER_CACHE_LOCK:
+                cached = _PIPER_VOICE_CACHE.get(cache_key)
+            if cached is not None:
+                self._voice = cached
+                return cached
+
+        async with self._get_shared_load_lock(cache_key):
+            if self._voice is not None:
+                return self._voice
+            if self._voice_loader is _default_piper_voice_loader:
+                with _PIPER_CACHE_LOCK:
+                    cached = _PIPER_VOICE_CACHE.get(cache_key)
+                if cached is not None:
+                    self._voice = cached
+                    return cached
+
+            voice = await asyncio.to_thread(
+                self._voice_loader,
+                self._config.piper_model_path,
+                cfg_raw or None,
+            )
+            self._voice = voice
+            if self._voice_loader is _default_piper_voice_loader:
+                with _PIPER_CACHE_LOCK:
+                    _PIPER_VOICE_CACHE[cache_key] = voice
+            return voice
+
+    async def _run_cancellable_thread(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        cancel_event: asyncio.Event | None,
+    ) -> tuple[bool, Any]:
+        if cancel_event is not None and cancel_event.is_set():
+            return True, None
+        work_task = asyncio.create_task(asyncio.to_thread(fn, *args))
+        if cancel_event is None:
+            return False, await work_task
+        cancel_task = asyncio.create_task(cancel_event.wait())
+        try:
+            done, pending = await asyncio.wait(
+                {work_task, cancel_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for p in pending:
+                p.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await p
+            if cancel_task in done:
+                return True, None
+            return False, work_task.result()
+        except BaseException:
+            if not work_task.done():
+                work_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await work_task
+            if not cancel_task.done():
+                cancel_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await cancel_task
+            raise
+
+    async def stream_audio(self, request: TTSRequest) -> AsyncIterator[TTSAudioChunk]:
+        seq = 0
+        last_sr = 22050
+        last_ch = 1
+        last_enc = "pcm_s16le"
+        voice: Any | None = None
+
+        max_sub_bytes = min(
+            self._config.piper_chunk_bytes,
+            self._limits.max_tts_binary_payload_bytes,
+        )
+        max_sub_bytes = max(2, max_sub_bytes - (max_sub_bytes % 2))
+
+        async for segment in _iter_text(request.text_stream):
+            if request.cancel_event is not None and request.cancel_event.is_set():
+                return
+            if not segment.strip():
+                continue
+
+            if voice is None:
+                if request.cancel_event is None:
+                    voice = await self._get_or_load_voice()
+                else:
+                    load_task = asyncio.create_task(self._get_or_load_voice())
+                    cancel_task = asyncio.create_task(request.cancel_event.wait())
+                    try:
+                        done, pending = await asyncio.wait(
+                            {load_task, cancel_task},
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        for p in pending:
+                            p.cancel()
+                            with suppress(asyncio.CancelledError, Exception):
+                                await p
+                        if cancel_task in done:
+                            return
+                        voice = load_task.result()
+                    except BaseException:
+                        if not load_task.done():
+                            load_task.cancel()
+                            with suppress(asyncio.CancelledError, Exception):
+                                await load_task
+                        if not cancel_task.done():
+                            cancel_task.cancel()
+                            with suppress(asyncio.CancelledError, Exception):
+                                await cancel_task
+                        raise
+
+            cancelled, result = await self._run_cancellable_thread(
+                _synthesize_piper_pcm,
+                voice,
+                segment,
+                cancel_event=request.cancel_event,
+            )
+            if cancelled:
+                return
+
+            pcm_bytes, sr, ch = result
+            if not pcm_bytes:
+                continue
+            last_sr = sr
+            last_ch = ch
+
+            for offset in range(0, len(pcm_bytes), max_sub_bytes):
+                if request.cancel_event is not None and request.cancel_event.is_set():
+                    return
+                piece = pcm_bytes[offset : offset + max_sub_bytes]
+                chunk = TTSAudioChunk(
+                    audio=piece,
+                    seq=seq,
+                    sample_rate=sr,
+                    channels=ch,
+                    encoding=last_enc,
+                    is_final=False,
+                )
+                validate_tts_chunk(
+                    chunk,
+                    expected_seq=seq,
+                    max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+                )
+                yield chunk
+                seq += 1
+
+        if request.cancel_event is not None and request.cancel_event.is_set():
+            return
+
+        final_marker = TTSAudioChunk(
+            audio=b"",
+            seq=seq,
+            sample_rate=last_sr,
+            channels=last_ch,
+            encoding=last_enc,
             is_final=True,
         )
         validate_tts_chunk(final_marker, expected_seq=seq)

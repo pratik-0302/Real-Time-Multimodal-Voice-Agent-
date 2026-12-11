@@ -27,7 +27,7 @@ export interface AudioCaptureController {
 
 export async function startAudioCapture(
   onChunk: (event: AudioChunkEvent) => void,
-  workletUrl: string | URL = new URL("./audioWorklet.ts", import.meta.url)
+  workletUrl: string | URL = "/pcmChunkProcessor.js"
 ): Promise<AudioCaptureController> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -51,46 +51,61 @@ export async function startAudioCapture(
   };
 
   const audioContext = new AudioContext({ sampleRate: 16000 });
-  await audioContext.audioWorklet.addModule(workletUrl);
+  let source: MediaStreamAudioSourceNode | null = null;
+  let workletNode: AudioWorkletNode | null = null;
+  try {
+    await audioContext.audioWorklet.addModule(workletUrl);
 
-  const source = audioContext.createMediaStreamSource(stream);
-  const workletNode = new AudioWorkletNode(audioContext, "pcm-chunk-processor", {
-    numberOfInputs: 1,
-    numberOfOutputs: 0,
-    channelCount: 1,
-  });
-
-  let sequence = 0;
-  let audioClockOriginUs: number | null = null;
-
-  workletNode.port.onmessage = (event: MessageEvent<WorkletChunkMessage>) => {
-    const { pcmBuffer, startFrame, sampleRate } = event.data;
-    const frameTimeUs = (startFrame / sampleRate) * 1_000_000;
-    if (audioClockOriginUs === null) {
-      // Anchor audio-thread frame clock to browser monotonic performance.now() once.
-      audioClockOriginUs = performance.now() * 1000 - frameTimeUs;
-    }
-    const timestampUs = BigInt(Math.max(0, Math.round(audioClockOriginUs + frameTimeUs)));
-    const pcmData = new Int16Array(pcmBuffer);
-    onChunk({
-      sequence: sequence++,
-      timestampUs,
-      pcmData,
+    source = audioContext.createMediaStreamSource(stream);
+    workletNode = new AudioWorkletNode(audioContext, "pcm-chunk-processor", {
+      numberOfInputs: 1,
+      numberOfOutputs: 0,
+      channelCount: 1,
     });
-  };
 
-  source.connect(workletNode);
+    let sequence = 0;
+    let audioClockOriginUs: number | null = null;
 
-  if (audioContext.state === "suspended") {
-    await audioContext.resume();
+    workletNode.port.onmessage = (event: MessageEvent<WorkletChunkMessage>) => {
+      const { pcmBuffer, startFrame, sampleRate } = event.data;
+      const frameTimeUs = (startFrame / sampleRate) * 1_000_000;
+      if (audioClockOriginUs === null) {
+        // Anchor audio-thread frame clock to browser monotonic performance.now() once.
+        audioClockOriginUs = performance.now() * 1000 - frameTimeUs;
+      }
+      const timestampUs = BigInt(Math.max(0, Math.round(audioClockOriginUs + frameTimeUs)));
+      const pcmData = new Int16Array(pcmBuffer);
+      onChunk({
+        sequence: sequence++,
+        timestampUs,
+        pcmData,
+      });
+    };
+
+    source.connect(workletNode);
+
+    if (audioContext.state === "suspended") {
+      await audioContext.resume();
+    }
+  } catch (err) {
+    if (workletNode) {
+      workletNode.port.onmessage = null;
+      workletNode.disconnect();
+    }
+    source?.disconnect();
+    stream.getTracks().forEach((track) => track.stop());
+    await audioContext.close().catch(() => {});
+    throw err;
   }
 
   return {
     settings,
     stop: async () => {
-      workletNode.port.onmessage = null;
-      source.disconnect();
-      workletNode.disconnect();
+      if (workletNode) {
+        workletNode.port.onmessage = null;
+        workletNode.disconnect();
+      }
+      source?.disconnect();
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close();
     },

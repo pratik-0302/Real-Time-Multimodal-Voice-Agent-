@@ -1,0 +1,95 @@
+{
+  "mode": "MockVLM + PiperTTS (en_US-ljspeech-medium.onnx, CPU)",
+  "turns": [
+    {
+      "turn": 1,
+      "cold": true,
+      "client_ttfab_ms": 309.43,
+      "chunks": 12,
+      "audio_bytes": 88576
+    },
+    {
+      "turn": 2,
+      "cold": false,
+      "client_ttfab_ms": 31.12,
+      "chunks": 12,
+      "audio_bytes": 87040
+    },
+    {
+      "turn": 3,
+      "cold": false,
+      "client_ttfab_ms": 28.43,
+      "chunks": 11,
+      "audio_bytes": 88576
+    },
+    {
+      "turn": 4,
+      "cold": false,
+      "client_ttfab_ms": 28.38,
+      "chunks": 12,
+      "audio_bytes": 87040
+    },
+    {
+      "turn": 5,
+      "cold": false,
+      "client_ttfab_ms": 27.33,
+      "chunks": 11,
+      "audio_bytes": 83456
+    },
+    {
+      "turn": 6,
+      "cold": false,
+      "client_ttfab_ms": 28.37,
+      "chunks": 12,
+      "audio_bytes": 88064
+    }
+  ],
+  "warm_client_ttfab_median_ms": 28.38,
+  "backend_metrics": {
+    "vad_inference": {
+      "count": 144,
+      "median_ms": 0.0084,
+      "p95_ms": 0.0383,
+      "p99_ms": 0.0494,
+      "max_ms": 0.0643
+    },
+    "vlm_ttft": {
+      "count": 6,
+      "median_ms": 0.2496,
+      "p95_ms": 0.2619,
+      "p99_ms": 0.2619,
+      "max_ms": 0.2915
+    },
+    "tts_ttfb": {
+      "count": 6,
+      "median_ms": 23.8658,
+      "p95_ms": 25.865,
+      "p99_ms": 25.865,
+      "max_ms": 304.0138
+    },
+    "pipeline_first_audio_enqueue": {
+      "count": 6,
+      "median_ms": 24.2326,
+      "p95_ms": 26.2589,
+      "p99_ms": 26.2589,
+      "max_ms": 304.4875
+    },
+    "inference_turns_started": 6,
+    "inference_turns_completed": 6,
+    "inference_errors": 0
+  },
+  "chrome_157_live_validation": {
+    "cold_session": "session_398aaece09c5",
+    "cold_tts_ttfb_ms": 411.58,
+    "cold_pipeline_first_audio_enqueue_ms": 413.96,
+    "cold_chunks": 12,
+    "cold_bytes": 87040,
+    "warm_session": "session_73e6522b3a29",
+    "warm_tts_ttfb_ms": 64.66,
+    "warm_pipeline_first_audio_enqueue_ms": 66.87,
+    "warm_chunks": 11,
+    "warm_bytes": 86528,
+    "warm_sample_rate": 22050,
+    "browser_audiocontext_schedule_overhead_ms": 3.2
+  }
+}

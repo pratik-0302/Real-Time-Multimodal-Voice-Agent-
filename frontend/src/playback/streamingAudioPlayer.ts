@@ -218,6 +218,9 @@ export class StreamingAudioPlayer {
   }
 
   startTurn(turnId: string, turnSeq: number, requestId: string): void {
+    if (this.activeTurnId !== null && this.activeTurnId !== turnId) {
+      this.playback.stopAndFlush(this.activeTurnId);
+    }
     this.clearCompletionTimer();
     this.turnGeneration += 1;
     this.activeTurnId = turnId;
@@ -362,6 +365,10 @@ export class StreamingAudioPlayer {
   }
 
   cancelTurn(turnId?: string): void {
+    if (turnId && this.activeTurnId && turnId !== this.activeTurnId) {
+      this.playback.stopAndFlush(turnId);
+      return;
+    }
     const cancelReqMs = this.nowMs();
     this.clearCompletionTimer();
     this.turnGeneration += 1;

@@ -64,7 +64,7 @@ def compute_frame_signature(payload: bytes, image_format: str) -> FrameSignature
             )
             gray_bytes = gray_32.tobytes()
             dhash = _compute_dhash64(gray_32)
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise FrameSignatureError(f"Corrupted or invalid {pil_format} payload: {exc}") from exc
     t1 = time.perf_counter_ns()
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AudioCaptureController, startAudioCapture } from "./audio/audioCapture";
 import { AudioServerEvent, AudioSocketClient } from "./audio/audioSocket";
 import { PlaybackStateController } from "./playback/playbackState";
@@ -11,11 +11,43 @@ import {
 import { startVideoCapture, VideoCaptureController } from "./video/videoCapture";
 import { VideoSocketClient } from "./video/videoSocket";
 
+type AgentUiStatus =
+  | "idle"
+  | "listening"
+  | "transcribing"
+  | "thinking"
+  | "speaking"
+  | "interrupted"
+  | "rate_limited"
+  | "connection_lost"
+  | "session_failed";
+
+export function formatRecoverableError(ev: {
+  error_code?: string;
+  recoverable?: boolean;
+  retry_after_s?: number;
+  error?: string;
+}): string {
+  if (ev.error_code === "rate_limit") {
+    const wait =
+      typeof ev.retry_after_s === "number" && ev.retry_after_s > 0
+        ? ` Please wait ~${Math.ceil(ev.retry_after_s)}s and speak again.`
+        : " Please wait a moment and speak again.";
+    return `Provider rate limit reached.${wait}`;
+  }
+  if (ev.error_code === "timeout") {
+    return "The response timed out. Please try speaking again.";
+  }
+  return "An inference error occurred. You can continue speaking or restart the session.";
+}
+
 export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<AgentUiStatus>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [recoverableNotice, setRecoverableNotice] = useState<string | null>(null);
   const [events, setEvents] = useState<string[]>([]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -29,6 +61,7 @@ export default function App() {
 
   const handleStart = async () => {
     setErrorMsg(null);
+    setRecoverableNotice(null);
     setStarting(true);
 
     const partial: Partial<ActiveSessionResources> = {};
@@ -55,29 +88,68 @@ export default function App() {
       await playerRef.current.ensureAudioContext();
 
       audioWs = new AudioSocketClient(sid, wsBase, playbackRef.current, {
+        onClose: () => {
+          if (activeRef.current) {
+            setAgentStatus("connection_lost");
+            setErrorMsg("Connection lost. Click Reconnect Session to start a new session.");
+          }
+        },
+        onError: () => {
+          if (activeRef.current) {
+            setAgentStatus("connection_lost");
+          }
+        },
         onServerEvent: (ev: AudioServerEvent) => {
-          if (ev.type === "inference_started") {
+          if (ev.type === "speech_start") {
+            setRecoverableNotice(null);
+            setAgentStatus("listening");
+          } else if (ev.type === "asr_partial") {
+            setAgentStatus("transcribing");
+          } else if (ev.type === "asr_final") {
+            setAgentStatus("thinking");
+          } else if (ev.type === "inference_started") {
+            setAgentStatus("thinking");
             playerRef.current.recordLastVoicedSample(ev.last_voiced_timestamp_us / 1000);
             playerRef.current.startTurn(ev.turn_id, ev.turn_seq, ev.request_id);
+          } else if (ev.type === "tts_started") {
+            setAgentStatus("speaking");
           } else if (ev.type === "inference_cancelled" || ev.type === "stop_playback") {
+            setAgentStatus("interrupted");
             playerRef.current.cancelTurn(ev.turn_id);
           } else if (ev.type === "tts_completed") {
+            setAgentStatus("listening");
             const lat = playerRef.current.currentLatencyMetrics;
             if (lat) {
               logEvent(`browser_latency=${JSON.stringify(lat)}`);
             }
+          } else if (ev.type === "inference_error") {
+            const safeMsg = formatRecoverableError(ev);
+            if (ev.error_code === "rate_limit" || ev.recoverable) {
+              setAgentStatus(ev.error_code === "rate_limit" ? "rate_limited" : "listening");
+              setRecoverableNotice(safeMsg);
+            } else {
+              setAgentStatus("session_failed");
+              setErrorMsg(safeMsg);
+            }
+          } else if (ev.type === "session_error") {
+            setAgentStatus("session_failed");
+            setErrorMsg("Session error occurred. Please restart the session.");
           }
           logEvent(JSON.stringify(ev));
         },
         onBinaryAudio: (buf: ArrayBuffer) => {
-          playerRef.current.handleBinaryFrame(buf);
+          try {
+            playerRef.current.handleBinaryFrame(buf);
+          } catch (err) {
+            logEvent(`Binary audio error: ${String(err)}`);
+          }
         },
       });
       videoWs = new VideoSocketClient(sid, wsBase);
-
-      await Promise.all([audioWs.connect(), videoWs.connect()]);
       partial.closeAudioSocket = () => audioWs?.close();
       partial.closeVideoSocket = () => videoWs?.close();
+
+      await Promise.all([audioWs.connect(), videoWs.connect()]);
 
       audioCap = await startAudioCapture((chunk) => {
         audioWs?.sendAudioChunk(chunk);
@@ -95,12 +167,14 @@ export default function App() {
       activeRef.current = partial as ActiveSessionResources;
       setSessionId(sid);
       setRunning(true);
+      setAgentStatus("listening");
       logEvent(`Session started: ${sid}`);
     } catch (err) {
       const reason = classifyStartupError(err);
       setErrorMsg(reason);
       logEvent(`Startup failed, rolling back: ${reason}`);
       const cleanupErrors = await safeCleanupResources(partial);
+      await playerRef.current.close().catch(() => {});
       if (cleanupErrors.length > 0) {
         logEvent(`Rollback warnings: ${cleanupErrors.join("; ")}`);
       }
@@ -125,8 +199,26 @@ export default function App() {
     playbackRef.current.reset();
     setSessionId(null);
     setRunning(false);
+    setAgentStatus("idle");
+    setRecoverableNotice(null);
     logEvent("Session stopped");
   };
+
+  const handleReconnect = async () => {
+    await handleStop();
+    await handleStart();
+  };
+
+  useEffect(() => {
+    return () => {
+      const resources = activeRef.current;
+      activeRef.current = null;
+      if (resources) {
+        void safeCleanupResources(resources);
+      }
+      void playerRef.current.close().catch(() => {});
+    };
+  }, []);
 
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", padding: "1.5rem", maxWidth: 800 }}>
@@ -138,13 +230,28 @@ export default function App() {
         <button onClick={handleStop} disabled={!running}>
           Stop Session
         </button>
+        {(agentStatus === "connection_lost" || agentStatus === "session_failed") && (
+          <button onClick={handleReconnect} disabled={starting}>
+            Reconnect Session
+          </button>
+        )}
       </div>
+      {recoverableNotice && (
+        <div role="status" style={{ color: "#92400e", background: "#fef3c7", padding: "0.5rem 0.75rem", marginBottom: "0.75rem" }}>
+          <span>{recoverableNotice}</span>{" "}
+          <button onClick={() => setRecoverableNotice(null)} style={{ marginLeft: "0.5rem" }}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {errorMsg && (
         <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
           Error: {errorMsg}
         </p>
       )}
-      <p>Session: {sessionId ?? "none"}</p>
+      <p>
+        Session: {sessionId ?? "none"} | Status: <strong>{agentStatus}</strong>
+      </p>
       <video ref={videoRef} muted playsInline style={{ width: 320, background: "#111" }} />
       <h2>Events</h2>
       <pre style={{ background: "#f5f5f5", padding: "0.75rem", maxHeight: 300, overflow: "auto" }}>

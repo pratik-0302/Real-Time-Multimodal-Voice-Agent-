@@ -28,10 +28,12 @@ export class VideoSocketClient {
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
+      let settled = false;
       const ws = new WebSocket(`${this.wsBaseUrl}/ws/video/${this.sessionId}`);
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {
+        settled = true;
         this.ws = ws;
         this.handlers.onOpen?.();
         resolve();
@@ -39,7 +41,8 @@ export class VideoSocketClient {
 
       ws.onerror = (err) => {
         this.handlers.onError?.(err);
-        if (ws.readyState !== WebSocket.OPEN) {
+        if (!settled && ws.readyState !== WebSocket.OPEN) {
+          settled = true;
           reject(err);
         }
       };
@@ -47,6 +50,10 @@ export class VideoSocketClient {
       ws.onclose = (ev) => {
         this.ws = null;
         this.handlers.onClose?.(ev);
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Video WebSocket closed before open (code=${ev.code})`));
+        }
       };
     });
   }

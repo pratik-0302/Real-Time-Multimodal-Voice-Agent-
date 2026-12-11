@@ -1,0 +1,111 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python": "3.13.7",
+  "model": "en_US-ljspeech-medium.onnx",
+  "cold_init_ms": 518.9,
+  "warm_cache_lookup_ms": 0.0019,
+  "peak_rss_mb": 352.52,
+  "tracemalloc_peak_mb": 8.6,
+  "short_sentence": {
+    "turn_id": "short",
+    "first_chunk_ms": 85.17,
+    "total_synth_ms": 85.32,
+    "audio_duration_ms": 1648.62,
+    "audio_bytes": 72704,
+    "chunk_count": 9,
+    "chunks_per_sec": 105.49,
+    "rtf": 0.0517,
+    "cancel_latency_ms": null
+  },
+  "long_sentence": {
+    "turn_id": "long",
+    "first_chunk_ms": 294.32,
+    "total_synth_ms": 295.12,
+    "audio_duration_ms": 9903.31,
+    "audio_bytes": 436736,
+    "chunk_count": 54,
+    "chunks_per_sec": 182.98,
+    "rtf": 0.0298,
+    "cancel_latency_ms": null
+  },
+  "multi_sentence": {
+    "turn_id": "multi_sentence",
+    "first_chunk_ms": 59.58,
+    "total_synth_ms": 204.55,
+    "audio_duration_ms": 6873.11,
+    "audio_bytes": 303104,
+    "chunk_count": 38,
+    "chunks_per_sec": 185.78,
+    "rtf": 0.0298,
+    "cancel_latency_ms": null
+  },
+  "cancellation": {
+    "turn_id": "cancel",
+    "first_chunk_ms": 58.75,
+    "total_synth_ms": 58.78,
+    "audio_duration_ms": 185.76,
+    "audio_bytes": 8192,
+    "chunk_count": 1,
+    "chunks_per_sec": 17.01,
+    "rtf": 0.3164,
+    "cancel_latency_ms": 0.02
+  },
+  "consecutive_turns": [
+    {
+      "turn_id": "turn_1",
+      "first_chunk_ms": 107.0,
+      "total_synth_ms": 107.69,
+      "audio_duration_ms": 3645.53,
+      "audio_bytes": 160768,
+      "chunk_count": 20,
+      "chunks_per_sec": 185.72,
+      "rtf": 0.0295,
+      "cancel_latency_ms": null
+    },
+    {
+      "turn_id": "turn_2",
+      "first_chunk_ms": 122.62,
+      "total_synth_ms": 122.97,
+      "audio_duration_ms": 3715.19,
+      "audio_bytes": 163840,
+      "chunk_count": 20,
+      "chunks_per_sec": 162.64,
+      "rtf": 0.0331,
+      "cancel_latency_ms": null
+    },
+    {
+      "turn_id": "turn_3",
+      "first_chunk_ms": 118.71,
+      "total_synth_ms": 119.04,
+      "audio_duration_ms": 3854.51,
+      "audio_bytes": 169984,
+      "chunk_count": 21,
+      "chunks_per_sec": 176.42,
+      "rtf": 0.0309,
+      "cancel_latency_ms": null
+    },
+    {
+      "turn_id": "turn_4",
+      "first_chunk_ms": 114.86,
+      "total_synth_ms": 115.21,
+      "audio_duration_ms": 3947.39,
+      "audio_bytes": 174080,
+      "chunk_count": 22,
+      "chunks_per_sec": 190.96,
+      "rtf": 0.0292,
+      "cancel_latency_ms": null
+    },
+    {
+      "turn_id": "turn_5",
+      "first_chunk_ms": 107.77,
+      "total_synth_ms": 108.7,
+      "audio_duration_ms": 3947.39,
+      "audio_bytes": 174080,
+      "chunk_count": 22,
+      "chunks_per_sec": 202.38,
+      "rtf": 0.0275,
+      "cancel_latency_ms": null
+    }
+  ]
+}

@@ -86,10 +86,18 @@ class SessionMetrics:
     )
     video_selection_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     vlm_ttft_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_first_sentence_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     vlm_total_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     tts_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    tts_synthesis_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    utterance_dispatch_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    audio_ws_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    ws_binary_send_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     pipeline_first_audio_enqueue_ns: deque[int] = field(
         default_factory=lambda: deque(maxlen=2048)
+    )
+    turn_stage_traces: deque[dict[str, object]] = field(
+        default_factory=lambda: deque(maxlen=32)
     )
 
     def record_vad_ns(self, duration_ns: int) -> None:
@@ -178,9 +186,17 @@ class SessionMetrics:
             ),
             "video_selection": summarize_ns_to_ms(list(self.video_selection_ns)),
             "vlm_ttft": summarize_ns_to_ms(list(self.vlm_ttft_ns)),
+            "vlm_first_sentence": summarize_ns_to_ms(list(self.vlm_first_sentence_ns)),
             "vlm_total": summarize_ns_to_ms(list(self.vlm_total_ns)),
             "tts_ttfb": summarize_ns_to_ms(list(self.tts_ttfb_ns)),
+            "tts_synthesis_ttfb": summarize_ns_to_ms(list(self.tts_synthesis_ttfb_ns)),
+            "utterance_dispatch_wait": summarize_ns_to_ms(
+                list(self.utterance_dispatch_wait_ns)
+            ),
+            "audio_ws_queue_wait": summarize_ns_to_ms(list(self.audio_ws_queue_wait_ns)),
+            "ws_binary_send": summarize_ns_to_ms(list(self.ws_binary_send_ns)),
             "pipeline_first_audio_enqueue": summarize_ns_to_ms(
                 list(self.pipeline_first_audio_enqueue_ns)
             ),
+            "turn_stage_traces": list(self.turn_stage_traces),
         }

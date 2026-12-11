@@ -1,0 +1,857 @@
+{
+  "hardware": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.7",
+    "peak_rss_mb": 750.61
+  },
+  "fastapi_lifespan_prewarm": {
+    "startup_prewarm_ms": 314.93,
+    "asr_prewarmed": true,
+    "asr_init_ms": 64.11,
+    "tts_prewarmed": true,
+    "tts_init_ms": 250.63,
+    "rss_before_mb": 750.61,
+    "rss_after_mb": 750.61
+  },
+  "scenarios": {
+    "A_no_prewarm": {
+      "label": "A_moonshine_groq_qwen_piper_no_prewarm",
+      "prewarm_enabled": false,
+      "prewarm_ms": null,
+      "rss_before_mb": 234.12,
+      "rss_after_mb": 234.12,
+      "turns_attempted": 11,
+      "turns_succeeded": 11,
+      "cold_ttfab_ms": 1091.56,
+      "warm_ttfab_summary": {
+        "count": 10,
+        "median_ms": 407.79,
+        "p95_ms": 909.15,
+        "p95_note": "ok",
+        "max_ms": 909.15
+      },
+      "warm_llm_ttft_summary": {
+        "count": 10,
+        "median_ms": 146.94,
+        "p95_ms": 673.67,
+        "p95_note": "ok",
+        "max_ms": 673.67
+      },
+      "warm_llm_first_sentence_summary": {
+        "count": 10,
+        "median_ms": 155.37,
+        "p95_ms": 675.17,
+        "p95_note": "ok",
+        "max_ms": 675.17
+      },
+      "warm_asr_final_summary": {
+        "count": 10,
+        "median_ms": 161.5,
+        "p95_ms": 245.0,
+        "p95_note": "ok",
+        "max_ms": 245.0
+      },
+      "warm_tts_ttfb_summary": {
+        "count": 10,
+        "median_ms": 76.7,
+        "p95_ms": 114.29,
+        "p95_note": "ok",
+        "max_ms": 114.29
+      },
+      "barge_in_cancelled": true,
+      "barge_in_cancel_ms": 0.023,
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "ttfab_ms": 1091.56,
+          "stages_ms": {
+            "asr_first_partial_ms": 308,
+            "asr_final_ms": 388,
+            "llm_ttft_ms": 375.25,
+            "llm_first_sentence_ms": 385.45,
+            "llm_total_ms": 412.07,
+            "tts_synthesis_ttfb_ms": 316.96,
+            "backend_first_enqueue_ms": 1091.47
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "ttfab_ms": 909.15,
+          "stages_ms": {
+            "asr_first_partial_ms": 23,
+            "asr_final_ms": 119,
+            "llm_ttft_ms": 673.67,
+            "llm_first_sentence_ms": 675.17,
+            "llm_total_ms": 679.67,
+            "tts_synthesis_ttfb_ms": 114.29,
+            "backend_first_enqueue_ms": 909.04
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "ttfab_ms": 475.06,
+          "stages_ms": {
+            "asr_first_partial_ms": 31,
+            "asr_final_ms": 236,
+            "llm_ttft_ms": 152.95,
+            "llm_first_sentence_ms": 164.11,
+            "llm_total_ms": 197.8,
+            "tts_synthesis_ttfb_ms": 74.07,
+            "backend_first_enqueue_ms": 474.94
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "ttfab_ms": 409.97,
+          "stages_ms": {
+            "asr_first_partial_ms": 34,
+            "asr_final_ms": 184,
+            "llm_ttft_ms": 129.66,
+            "llm_first_sentence_ms": 140.71,
+            "llm_total_ms": 180.6,
+            "tts_synthesis_ttfb_ms": 84.4,
+            "backend_first_enqueue_ms": 409.85
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "ttfab_ms": 331.78,
+          "stages_ms": {
+            "asr_first_partial_ms": 22,
+            "asr_final_ms": 134,
+            "llm_ttft_ms": 146.62,
+            "llm_first_sentence_ms": 149.0,
+            "llm_total_ms": 153.1,
+            "tts_synthesis_ttfb_ms": 48.01,
+            "backend_first_enqueue_ms": 331.7
+          }
+        },
+        {
+          "turn": 6,
+          "ok": true,
+          "ttfab_ms": 450.89,
+          "stages_ms": {
+            "asr_first_partial_ms": 28,
+            "asr_final_ms": 245,
+            "llm_ttft_ms": 131.88,
+            "llm_first_sentence_ms": 141.12,
+            "llm_total_ms": 208.21,
+            "tts_synthesis_ttfb_ms": 63.63,
+            "backend_first_enqueue_ms": 450.8
+          }
+        },
+        {
+          "turn": 7,
+          "ok": true,
+          "ttfab_ms": 405.6,
+          "stages_ms": {
+            "asr_first_partial_ms": 27,
+            "asr_final_ms": 137,
+            "llm_ttft_ms": 150.64,
+            "llm_first_sentence_ms": 180.76,
+            "llm_total_ms": 210.49,
+            "tts_synthesis_ttfb_ms": 86.76,
+            "backend_first_enqueue_ms": 405.5
+          }
+        },
+        {
+          "turn": 8,
+          "ok": true,
+          "ttfab_ms": 385.39,
+          "stages_ms": {
+            "asr_first_partial_ms": 36,
+            "asr_final_ms": 139,
+            "llm_ttft_ms": 134.05,
+            "llm_first_sentence_ms": 161.73,
+            "llm_total_ms": 189.53,
+            "tts_synthesis_ttfb_ms": 83.3,
+            "backend_first_enqueue_ms": 385.24
+          }
+        },
+        {
+          "turn": 9,
+          "ok": true,
+          "ttfab_ms": 377.45,
+          "stages_ms": {
+            "asr_first_partial_ms": 35,
+            "asr_final_ms": 190,
+            "llm_ttft_ms": 147.27,
+            "llm_first_sentence_ms": 147.99,
+            "llm_total_ms": 150.76,
+            "tts_synthesis_ttfb_ms": 38.72,
+            "backend_first_enqueue_ms": 377.33
+          }
+        },
+        {
+          "turn": 10,
+          "ok": true,
+          "ttfab_ms": 474.73,
+          "stages_ms": {
+            "asr_first_partial_ms": 24,
+            "asr_final_ms": 197,
+            "llm_ttft_ms": 189.69,
+            "llm_first_sentence_ms": 197.67,
+            "llm_total_ms": 223.7,
+            "tts_synthesis_ttfb_ms": 79.33,
+            "backend_first_enqueue_ms": 474.62
+          }
+        },
+        {
+          "turn": 11,
+          "ok": true,
+          "ttfab_ms": 264.64,
+          "stages_ms": {
+            "asr_first_partial_ms": 24,
+            "asr_final_ms": 95,
+            "llm_ttft_ms": 140.44,
+            "llm_first_sentence_ms": 141.02,
+            "llm_total_ms": 148.33,
+            "tts_synthesis_ttfb_ms": 27.48,
+            "backend_first_enqueue_ms": 264.54
+          }
+        }
+      ]
+    },
+    "B_with_prewarm": {
+      "label": "B_moonshine_groq_qwen_piper_with_prewarm",
+      "prewarm_enabled": true,
+      "prewarm_ms": 282.05,
+      "rss_before_mb": 578.86,
+      "rss_after_mb": 663.64,
+      "turns_attempted": 11,
+      "turns_succeeded": 11,
+      "cold_ttfab_ms": 349.05,
+      "warm_ttfab_summary": {
+        "count": 10,
+        "median_ms": 467.02,
+        "p95_ms": 636.56,
+        "p95_note": "ok",
+        "max_ms": 636.56
+      },
+      "warm_llm_ttft_summary": {
+        "count": 10,
+        "median_ms": 171.86,
+        "p95_ms": 380.58,
+        "p95_note": "ok",
+        "max_ms": 380.58
+      },
+      "warm_llm_first_sentence_summary": {
+        "count": 10,
+        "median_ms": 182.0,
+        "p95_ms": 381.81,
+        "p95_note": "ok",
+        "max_ms": 381.81
+      },
+      "warm_asr_final_summary": {
+        "count": 10,
+        "median_ms": 156.0,
+        "p95_ms": 231.0,
+        "p95_note": "ok",
+        "max_ms": 231.0
+      },
+      "warm_tts_ttfb_summary": {
+        "count": 10,
+        "median_ms": 79.22,
+        "p95_ms": 95.62,
+        "p95_note": "ok",
+        "max_ms": 95.62
+      },
+      "barge_in_cancelled": true,
+      "barge_in_cancel_ms": 0.037,
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "ttfab_ms": 349.05,
+          "stages_ms": {
+            "asr_first_partial_ms": 20,
+            "asr_final_ms": 90,
+            "llm_ttft_ms": 164.98,
+            "llm_first_sentence_ms": 181.59,
+            "llm_total_ms": 241.04,
+            "tts_synthesis_ttfb_ms": 76.43,
+            "backend_first_enqueue_ms": 349.0
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "ttfab_ms": 360.77,
+          "stages_ms": {
+            "asr_first_partial_ms": 28,
+            "asr_final_ms": 119,
+            "llm_ttft_ms": 126.12,
+            "llm_first_sentence_ms": 145.41,
+            "llm_total_ms": 153.69,
+            "tts_synthesis_ttfb_ms": 95.62,
+            "backend_first_enqueue_ms": 360.68
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "ttfab_ms": 495.8,
+          "stages_ms": {
+            "asr_first_partial_ms": 39,
+            "asr_final_ms": 227,
+            "llm_ttft_ms": 160.21,
+            "llm_first_sentence_ms": 175.83,
+            "llm_total_ms": 217.01,
+            "tts_synthesis_ttfb_ms": 92.38,
+            "backend_first_enqueue_ms": 495.65
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "ttfab_ms": 636.56,
+          "stages_ms": {
+            "asr_first_partial_ms": 34,
+            "asr_final_ms": 172,
+            "llm_ttft_ms": 380.58,
+            "llm_first_sentence_ms": 381.81,
+            "llm_total_ms": 387.31,
+            "tts_synthesis_ttfb_ms": 82.12,
+            "backend_first_enqueue_ms": 636.41
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "ttfab_ms": 436.27,
+          "stages_ms": {
+            "asr_first_partial_ms": 37,
+            "asr_final_ms": 138,
+            "llm_ttft_ms": 228.28,
+            "llm_first_sentence_ms": 234.12,
+            "llm_total_ms": 237.03,
+            "tts_synthesis_ttfb_ms": 62.8,
+            "backend_first_enqueue_ms": 436.14
+          }
+        },
+        {
+          "turn": 6,
+          "ok": true,
+          "ttfab_ms": 485.29,
+          "stages_ms": {
+            "asr_first_partial_ms": 24,
+            "asr_final_ms": 231,
+            "llm_ttft_ms": 178.36,
+            "llm_first_sentence_ms": 179.21,
+            "llm_total_ms": 202.8,
+            "tts_synthesis_ttfb_ms": 74.61,
+            "backend_first_enqueue_ms": 485.2
+          }
+        },
+        {
+          "turn": 7,
+          "ok": true,
+          "ttfab_ms": 542.41,
+          "stages_ms": {
+            "asr_first_partial_ms": 30,
+            "asr_final_ms": 139,
+            "llm_ttft_ms": 299.77,
+            "llm_first_sentence_ms": 313.7,
+            "llm_total_ms": 342.8,
+            "tts_synthesis_ttfb_ms": 88.96,
+            "backend_first_enqueue_ms": 542.26
+          }
+        },
+        {
+          "turn": 8,
+          "ok": true,
+          "ttfab_ms": 419.82,
+          "stages_ms": {
+            "asr_first_partial_ms": 37,
+            "asr_final_ms": 140,
+            "llm_ttft_ms": 157.18,
+            "llm_first_sentence_ms": 184.79,
+            "llm_total_ms": 218.29,
+            "tts_synthesis_ttfb_ms": 94.34,
+            "backend_first_enqueue_ms": 419.68
+          }
+        },
+        {
+          "turn": 9,
+          "ok": true,
+          "ttfab_ms": 518.06,
+          "stages_ms": {
+            "asr_first_partial_ms": 35,
+            "asr_final_ms": 196,
+            "llm_ttft_ms": 192.32,
+            "llm_first_sentence_ms": 252.51,
+            "llm_total_ms": 257.8,
+            "tts_synthesis_ttfb_ms": 68.55,
+            "backend_first_enqueue_ms": 517.91
+          }
+        },
+        {
+          "turn": 10,
+          "ok": true,
+          "ttfab_ms": 448.75,
+          "stages_ms": {
+            "asr_first_partial_ms": 32,
+            "asr_final_ms": 200,
+            "llm_ttft_ms": 161.52,
+            "llm_first_sentence_ms": 171.81,
+            "llm_total_ms": 194.56,
+            "tts_synthesis_ttfb_ms": 76.32,
+            "backend_first_enqueue_ms": 448.61
+          }
+        },
+        {
+          "turn": 11,
+          "ok": true,
+          "ttfab_ms": 314.75,
+          "stages_ms": {
+            "asr_first_partial_ms": 33,
+            "asr_final_ms": 106,
+            "llm_ttft_ms": 165.36,
+            "llm_first_sentence_ms": 172.44,
+            "llm_total_ms": 175.97,
+            "tts_synthesis_ttfb_ms": 35.06,
+            "backend_first_enqueue_ms": 314.62
+          }
+        }
+      ]
+    },
+    "C_persistent_gemini_vlm": {
+      "label": "C_persistent_gemini_vlm_piper",
+      "turns_attempted": 5,
+      "turns_succeeded": 5,
+      "cold_ttfab_ms": 3924.69,
+      "warm_ttfab_summary": {
+        "count": 4,
+        "median_ms": 2261.16,
+        "p95_ms": 2468.21,
+        "p95_note": "n<5",
+        "max_ms": 2468.21
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "ttfab_ms": 3924.69
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "ttfab_ms": 2202.31
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "ttfab_ms": 2468.21
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "ttfab_ms": 2320.02
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "ttfab_ms": 2026.25
+        }
+      ]
+    },
+    "D_mock_local_piper": {
+      "label": "D_mock_asr_mock_llm_piper",
+      "prewarm_enabled": true,
+      "prewarm_ms": 0.17,
+      "rss_before_mb": 750.61,
+      "rss_after_mb": 750.61,
+      "turns_attempted": 5,
+      "turns_succeeded": 5,
+      "cold_ttfab_ms": 85.39,
+      "warm_ttfab_summary": {
+        "count": 4,
+        "median_ms": 97.55,
+        "p95_ms": 106.68,
+        "p95_note": "n<5",
+        "max_ms": 106.68
+      },
+      "warm_llm_ttft_summary": {
+        "count": 4,
+        "median_ms": 0.02,
+        "p95_ms": 0.02,
+        "p95_note": "n<5",
+        "max_ms": 0.02
+      },
+      "warm_llm_first_sentence_summary": {
+        "count": 4,
+        "median_ms": 0.04,
+        "p95_ms": 0.05,
+        "p95_note": "n<5",
+        "max_ms": 0.05
+      },
+      "warm_asr_final_summary": {
+        "count": 4,
+        "median_ms": 0.0,
+        "p95_ms": 0.0,
+        "p95_note": "n<5",
+        "max_ms": 0.0
+      },
+      "warm_tts_ttfb_summary": {
+        "count": 4,
+        "median_ms": 97.16,
+        "p95_ms": 106.27,
+        "p95_note": "n<5",
+        "max_ms": 106.27
+      },
+      "barge_in_cancelled": true,
+      "barge_in_cancel_ms": 0.021,
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "ttfab_ms": 85.39,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 0,
+            "llm_ttft_ms": 0.02,
+            "llm_first_sentence_ms": 0.04,
+            "llm_total_ms": 0.06,
+            "tts_synthesis_ttfb_ms": 85.1,
+            "backend_first_enqueue_ms": 85.3
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "ttfab_ms": 98.12,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 0,
+            "llm_ttft_ms": 0.02,
+            "llm_first_sentence_ms": 0.05,
+            "llm_total_ms": 0.06,
+            "tts_synthesis_ttfb_ms": 97.74,
+            "backend_first_enqueue_ms": 97.99
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "ttfab_ms": 106.68,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 0,
+            "llm_ttft_ms": 0.02,
+            "llm_first_sentence_ms": 0.04,
+            "llm_total_ms": 0.06,
+            "tts_synthesis_ttfb_ms": 106.27,
+            "backend_first_enqueue_ms": 106.53
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "ttfab_ms": 81.97,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 0,
+            "llm_ttft_ms": 0.02,
+            "llm_first_sentence_ms": 0.04,
+            "llm_total_ms": 0.06,
+            "tts_synthesis_ttfb_ms": 81.64,
+            "backend_first_enqueue_ms": 81.87
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "ttfab_ms": 96.97,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 0,
+            "llm_ttft_ms": 0.02,
+            "llm_first_sentence_ms": 0.05,
+            "llm_total_ms": 0.07,
+            "tts_synthesis_ttfb_ms": 96.57,
+            "backend_first_enqueue_ms": 96.83
+          }
+        }
+      ]
+    }
+  },
+  "chrome_157_prewarmed": {
+    "label": "B_chrome_157_prewarmed",
+    "session_id": "session_2bb27455962f",
+    "health": {
+      "status": "ok",
+      "phase": "1",
+      "vad_mode": "energy",
+      "active_sessions": 1,
+      "prewarm_stats": {
+        "startup_prewarm_ms": 341.42,
+        "asr_prewarmed": true,
+        "asr_init_ms": 81.47,
+        "tts_prewarmed": true,
+        "tts_init_ms": 259.87,
+        "rss_before_mb": 84.3,
+        "rss_after_mb": 325.78
+      }
+    },
+    "output_latency_ms": 5.8,
+    "output_latency_source": "baseLatency",
+    "cold_turn": {
+      "turn": 1,
+      "ttfab_ms": 438.9,
+      "ttfas_ms": 440.6,
+      "sched_overhead_ms": 1.7,
+      "est_audible_ms": 456.4,
+      "chunks": 62,
+      "visual_context_fresh": false,
+      "backend_stages_ms": {
+        "asr_first_partial_ms": 60,
+        "asr_final_ms": 162,
+        "llm_ttft_ms": 134.01,
+        "llm_first_sentence_ms": 166.4,
+        "llm_total_ms": 227.83,
+        "tts_synthesis_ttfb_ms": 93.33,
+        "backend_first_enqueue_ms": 422.7
+      },
+      "error": null,
+      "response": "I can't control your devices directly, but you can usually turn on a desk plan by tapping its icon in your smart home app or using a voice command to your connected assistant."
+    },
+    "warm_ttfab_summary": {
+      "count": 9,
+      "median_ms": 431.2,
+      "p95_ms": 689,
+      "p95_note": "ok",
+      "max_ms": 689
+    },
+    "warm_ttfas_summary": {
+      "count": 9,
+      "median_ms": 431.5,
+      "p95_ms": 689.2,
+      "p95_note": "ok",
+      "max_ms": 689.2
+    },
+    "warm_sched_overhead_summary": {
+      "count": 9,
+      "median_ms": 0.2,
+      "p95_ms": 0.4,
+      "p95_note": "ok",
+      "max_ms": 0.4
+    },
+    "warm_est_audible_summary": {
+      "count": 9,
+      "median_ms": 447.3,
+      "p95_ms": 705,
+      "p95_note": "ok",
+      "max_ms": 705
+    },
+    "cancel_local_ms": 0,
+    "cancel_server_ack_ms": 18.2,
+    "turns": [
+      {
+        "turn": 1,
+        "ttfab_ms": 438.9,
+        "ttfas_ms": 440.6,
+        "sched_overhead_ms": 1.7,
+        "est_audible_ms": 456.4,
+        "chunks": 62,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 60,
+          "asr_final_ms": 162,
+          "llm_ttft_ms": 134.01,
+          "llm_first_sentence_ms": 166.4,
+          "llm_total_ms": 227.83,
+          "tts_synthesis_ttfb_ms": 93.33,
+          "backend_first_enqueue_ms": 422.7
+        },
+        "error": null,
+        "response": "I can't control your devices directly, but you can usually turn on a desk plan by tapping its icon in your smart home app or using a voice command to your connected assistant."
+      },
+      {
+        "turn": 2,
+        "ttfab_ms": 423,
+        "ttfas_ms": 423.4,
+        "sched_overhead_ms": 0.4,
+        "est_audible_ms": 439.2,
+        "chunks": 38,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 30,
+          "asr_final_ms": 149,
+          "llm_ttft_ms": 150.96,
+          "llm_first_sentence_ms": 172.86,
+          "llm_total_ms": 214.28,
+          "tts_synthesis_ttfb_ms": 86.11,
+          "backend_first_enqueue_ms": 409.35
+        },
+        "error": null,
+        "response": "I don't see a laptop in the current view. It's just a solid blue screen, so I can't tell you what's next to it."
+      },
+      {
+        "turn": 3,
+        "ttfab_ms": 534.6,
+        "ttfas_ms": 535,
+        "sched_overhead_ms": 0.4,
+        "est_audible_ms": 550.8,
+        "chunks": 33,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 37,
+          "asr_final_ms": 235,
+          "llm_ttft_ms": 148.29,
+          "llm_first_sentence_ms": 186.7,
+          "llm_total_ms": 214.22,
+          "tts_synthesis_ttfb_ms": 87.63,
+          "backend_first_enqueue_ms": 509.69
+        },
+        "error": null,
+        "response": "Mars has the tallest volcano in the solar system, Olympus Mons, which is about three times the height of Mount Everest."
+      },
+      {
+        "turn": 4,
+        "ttfab_ms": 427,
+        "ttfas_ms": 427.4,
+        "sched_overhead_ms": 0.4,
+        "est_audible_ms": 443.2,
+        "chunks": 25,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 30,
+          "asr_final_ms": 167,
+          "llm_ttft_ms": 128.18,
+          "llm_first_sentence_ms": 158.02,
+          "llm_total_ms": 220.75,
+          "tts_synthesis_ttfb_ms": 86.53,
+          "backend_first_enqueue_ms": 412.47
+        },
+        "error": null,
+        "response": "I can't see a table in the current view\u2014just a solid blue screen. Could you check if the camera is pointed at the right spot?"
+      },
+      {
+        "turn": 5,
+        "ttfab_ms": 474.3,
+        "ttfas_ms": 474.5,
+        "sched_overhead_ms": 0.2,
+        "est_audible_ms": 490.3,
+        "chunks": 32,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 23,
+          "asr_final_ms": 138,
+          "llm_ttft_ms": 211.11,
+          "llm_first_sentence_ms": 238.92,
+          "llm_total_ms": 501.19,
+          "tts_synthesis_ttfb_ms": 85.93,
+          "backend_first_enqueue_ms": 463.31
+        },
+        "error": null,
+        "response": "I can't see a notebook in the current view\u2014just a solid blue screen. Could you check if the camera is pointed at the right spot?"
+      },
+      {
+        "turn": 6,
+        "ttfab_ms": 495.6,
+        "ttfas_ms": 495.7,
+        "sched_overhead_ms": 0.1,
+        "est_audible_ms": 511.5,
+        "chunks": 40,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 29,
+          "asr_final_ms": 214,
+          "llm_ttft_ms": 158.03,
+          "llm_first_sentence_ms": 189.72,
+          "llm_total_ms": 224.97,
+          "tts_synthesis_ttfb_ms": 70.76,
+          "backend_first_enqueue_ms": 475.26
+        },
+        "error": null,
+        "response": "Try the Pomodoro Technique: work in focused 25-minute blocks, then take a short five-minute break to reset your attention."
+      },
+      {
+        "turn": 7,
+        "ttfab_ms": 431.2,
+        "ttfas_ms": 431.5,
+        "sched_overhead_ms": 0.3,
+        "est_audible_ms": 447.3,
+        "chunks": 38,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 28,
+          "asr_final_ms": 174,
+          "llm_ttft_ms": 142.43,
+          "llm_first_sentence_ms": 167.16,
+          "llm_total_ms": 202.06,
+          "tts_synthesis_ttfb_ms": 74.37,
+          "backend_first_enqueue_ms": 416.37
+        },
+        "error": null,
+        "response": "I can't see the current screen, so I can't confirm if the roulette is active. Please check the live feed to see if the wheel is spinning."
+      },
+      {
+        "turn": 8,
+        "ttfab_ms": 403.7,
+        "ttfas_ms": 403.8,
+        "sched_overhead_ms": 0.1,
+        "est_audible_ms": 419.6,
+        "chunks": 33,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 32,
+          "asr_final_ms": 152,
+          "llm_ttft_ms": 133.03,
+          "llm_first_sentence_ms": 146.53,
+          "llm_total_ms": 185.7,
+          "tts_synthesis_ttfb_ms": 90.41,
+          "backend_first_enqueue_ms": 389.9
+        },
+        "error": null,
+        "response": "I can't see any plants or windows in the current view, as it's just a solid blue screen. Could you check if the camera is working properly?"
+      },
+      {
+        "turn": 9,
+        "ttfab_ms": 689,
+        "ttfas_ms": 689.2,
+        "sched_overhead_ms": 0.2,
+        "est_audible_ms": 705,
+        "chunks": 41,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 33,
+          "asr_final_ms": 264,
+          "llm_ttft_ms": 293.24,
+          "llm_first_sentence_ms": 308.03,
+          "llm_total_ms": 341.13,
+          "tts_synthesis_ttfb_ms": 94.72,
+          "backend_first_enqueue_ms": 667.81
+        },
+        "error": null,
+        "response": "Ha! It\u2019s because sunlight scatters off the air molecules, and blue light bounces around more than the other colors."
+      },
+      {
+        "turn": 10,
+        "ttfab_ms": 339.8,
+        "ttfas_ms": 340,
+        "sched_overhead_ms": 0.2,
+        "est_audible_ms": 355.8,
+        "chunks": 8,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 47,
+          "asr_final_ms": 116,
+          "llm_ttft_ms": 155.58,
+          "llm_first_sentence_ms": 170.62,
+          "llm_total_ms": 186.5,
+          "tts_synthesis_ttfb_ms": 40.21,
+          "backend_first_enqueue_ms": 327.32
+        },
+        "error": null,
+        "response": "Goodbye! Take care."
+      }
+    ]
+  }
+}

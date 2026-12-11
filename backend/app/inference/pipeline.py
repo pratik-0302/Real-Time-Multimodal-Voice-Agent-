@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import time
 import uuid
 
@@ -107,9 +107,18 @@ class SentenceClauseChunker:
 
     _HARD_DELIMS = frozenset({".", "!", "?", "\n", ";", ":"})
 
-    def __init__(self, min_clause_chars: int = 20, max_buffer_chars: int = 80) -> None:
+    def __init__(
+        self,
+        min_clause_chars: int = 20,
+        max_buffer_chars: int = 80,
+        min_first_clause_chars: int = 12,
+        max_first_clause_chars: int = 36,
+    ) -> None:
         self._min_clause_chars = min_clause_chars
         self._max_buffer_chars = max_buffer_chars
+        self._min_first_clause_chars = min_first_clause_chars
+        self._max_first_clause_chars = max_first_clause_chars
+        self._emitted_any = False
         self._buf = ""
 
     def push(self, delta: str) -> list[str]:
@@ -119,21 +128,35 @@ class SentenceClauseChunker:
         emitted: list[str] = []
         while self._buf:
             split_idx = -1
+            comma_thresh = (
+                self._min_first_clause_chars
+                if not self._emitted_any
+                else self._min_clause_chars
+            )
+            max_thresh = (
+                self._max_first_clause_chars
+                if not self._emitted_any
+                else self._max_buffer_chars
+            )
             for i, ch in enumerate(self._buf):
                 if ch in self._HARD_DELIMS and (i + 1) >= 4:
                     split_idx = i + 1
                     break
-                if ch == "," and (i + 1) >= self._min_clause_chars:
+                if ch == "," and (i + 1) >= comma_thresh:
                     split_idx = i + 1
                     break
-            if split_idx == -1 and len(self._buf) >= self._max_buffer_chars:
-                ws = self._buf.rfind(" ", 0, self._max_buffer_chars)
-                split_idx = (ws + 1) if ws > 0 else self._max_buffer_chars
+            if split_idx == -1 and len(self._buf) >= max_thresh:
+                ws = self._buf.rfind(" ", 0, max_thresh)
+                if ws > 0:
+                    split_idx = ws + 1
+                elif len(self._buf) >= self._max_buffer_chars:
+                    split_idx = self._max_buffer_chars
             if split_idx == -1:
                 break
             chunk = self._buf[:split_idx].strip()
             self._buf = self._buf[split_idx:].lstrip()
             if chunk:
+                self._emitted_any = True
                 emitted.append(chunk)
         return emitted
 
@@ -154,6 +177,7 @@ class QueuedBinaryAudio:
     is_final: bool
     raw_bytes: bytes
     duration_ms: float
+    enqueued_at_ns: int = field(default_factory=time.perf_counter_ns)
 
 
 @dataclass
@@ -225,6 +249,10 @@ class SessionInferenceCoordinator:
             with suppress(asyncio.CancelledError, Exception):
                 await task
         self._turn_tasks.clear()
+        aclose = getattr(self._vlm, "aclose", None)
+        if callable(aclose):
+            with suppress(Exception):
+                await aclose()
 
     def cancel_active_turn(self, reason: str = "user_interruption") -> bool:
         """Atomically cancel the currently active turn, purge audio, and emit critical events."""
@@ -280,6 +308,9 @@ class SessionInferenceCoordinator:
         """Supersede any active turn immediately and launch a new turn task."""
         if self._active_turn is not None:
             self.cancel_active_turn(reason="superseded_by_new_utterance")
+
+        dispatch_wait_ns = max(0, time.perf_counter_ns() - utterance.completed_at_ns)
+        self._session.metrics.utterance_dispatch_wait_ns.append(dispatch_wait_ns)
 
         self._turn_seq_counter += 1
         turn_seq = self._turn_seq_counter
@@ -370,6 +401,10 @@ class SessionInferenceCoordinator:
             )
             tts_done_event = asyncio.Event()
             chunker = SentenceClauseChunker()
+            stage_ts: dict[str, int] = {
+                "turn_start_ns": turn_start_ns,
+                "utterance_completed_ns": utterance.completed_at_ns,
+            }
 
             async def _put_text_item(item: str | None) -> bool:
                 """Put item into bounded text_queue without deadlocking on cancel or TTS exit."""
@@ -382,7 +417,9 @@ class SessionInferenceCoordinator:
 
             async def _vlm_producer() -> None:
                 vlm_start_ns = time.perf_counter_ns()
+                stage_ts["vlm_start_ns"] = vlm_start_ns
                 first_token_recorded = False
+                first_sentence_recorded = False
                 full_text_parts: list[str] = []
                 final_usage: VLMUsage | None = None
                 finish_reason: str | None = None
@@ -394,8 +431,10 @@ class SessionInferenceCoordinator:
                         if chunk.delta:
                             if not first_token_recorded:
                                 first_token_recorded = True
+                                now_ns = time.perf_counter_ns()
+                                stage_ts["vlm_first_token_ns"] = now_ns
                                 self._session.metrics.vlm_ttft_ns.append(
-                                    time.perf_counter_ns() - vlm_start_ns
+                                    now_ns - vlm_start_ns
                                 )
                             full_text_parts.append(chunk.delta)
                             self._dispatch_json(
@@ -411,6 +450,13 @@ class SessionInferenceCoordinator:
                                 }
                             )
                             for segment in chunker.push(chunk.delta):
+                                if not first_sentence_recorded:
+                                    first_sentence_recorded = True
+                                    now_ns = time.perf_counter_ns()
+                                    stage_ts["first_sentence_ns"] = now_ns
+                                    self._session.metrics.vlm_first_sentence_ns.append(
+                                        now_ns - vlm_start_ns
+                                    )
                                 if not await _put_text_item(segment):
                                     return
                         if chunk.is_final:
@@ -422,6 +468,13 @@ class SessionInferenceCoordinator:
 
                     rem = chunker.flush()
                     if rem:
+                        if not first_sentence_recorded:
+                            first_sentence_recorded = True
+                            now_ns = time.perf_counter_ns()
+                            stage_ts["first_sentence_ns"] = now_ns
+                            self._session.metrics.vlm_first_sentence_ns.append(
+                                now_ns - vlm_start_ns
+                            )
                         if not await _put_text_item(rem):
                             return
 
@@ -455,6 +508,7 @@ class SessionInferenceCoordinator:
                     await _put_text_item(None)
 
             async def _text_iter() -> AsyncIterator[str]:
+                first_sent = False
                 while not turn.cancel_event.is_set():
                     ok, seg = await get_queue_item_cancellable(
                         text_queue, turn.cancel_event
@@ -464,6 +518,9 @@ class SessionInferenceCoordinator:
                     text_queue.task_done()
                     if seg is None:
                         return
+                    if not first_sent:
+                        first_sent = True
+                        stage_ts["tts_request_start_ns"] = time.perf_counter_ns()
                     yield seg
 
             async def _tts_consumer() -> None:
@@ -483,7 +540,7 @@ class SessionInferenceCoordinator:
 
                 try:
                     async for chunk in self._tts.stream_audio(tts_req):
-                        if turn.cancel_event.is_set():
+                        if turn.cancel_event.is_set() or not self._session.playback.is_turn_valid(turn.turn_id):
                             return
                         validate_tts_chunk(
                             chunk,
@@ -494,9 +551,15 @@ class SessionInferenceCoordinator:
 
                         if not tts_started_emitted:
                             tts_started_emitted = True
+                            first_tts_ns = time.perf_counter_ns()
+                            stage_ts["tts_first_chunk_ns"] = first_tts_ns
                             self._session.metrics.tts_ttfb_ns.append(
-                                time.perf_counter_ns() - tts_start_ns
+                                first_tts_ns - tts_start_ns
                             )
+                            if "tts_request_start_ns" in stage_ts:
+                                self._session.metrics.tts_synthesis_ttfb_ns.append(
+                                    max(0, first_tts_ns - stage_ts["tts_request_start_ns"])
+                                )
                             self._dispatch_json(
                                 {
                                     "type": "tts_started",
@@ -556,9 +619,37 @@ class SessionInferenceCoordinator:
                             return
                         if not first_audio_enqueued and not chunk.is_final:
                             first_audio_enqueued = True
+                            enq_ns = time.perf_counter_ns()
                             self._session.metrics.pipeline_first_audio_enqueue_ns.append(
-                                time.perf_counter_ns() - turn_start_ns
+                                enq_ns - turn_start_ns
                             )
+                            redacted_sid = f"{sid[:10]}..." if len(sid) > 10 else sid
+                            trace: dict[str, object] = {
+                                "session_redacted": redacted_sid,
+                                "turn_id": turn.turn_id,
+                                "request_id": turn.request_id,
+                                "selected_frames": len(visual_inputs),
+                                "visual_payload_bytes": visual_bytes,
+                                "dispatch_wait_ms": round(
+                                    max(0, turn_start_ns - stage_ts["utterance_completed_ns"]) / 1e6, 3
+                                ),
+                                "first_enqueue_ms": round(
+                                    max(0, enq_ns - turn_start_ns) / 1e6, 3
+                                ),
+                            }
+                            if "vlm_start_ns" in stage_ts and "vlm_first_token_ns" in stage_ts:
+                                trace["vlm_ttft_ms"] = round(
+                                    (stage_ts["vlm_first_token_ns"] - stage_ts["vlm_start_ns"]) / 1e6, 3
+                                )
+                            if "vlm_start_ns" in stage_ts and "first_sentence_ns" in stage_ts:
+                                trace["first_sentence_ms"] = round(
+                                    (stage_ts["first_sentence_ns"] - stage_ts["vlm_start_ns"]) / 1e6, 3
+                                )
+                            if "tts_request_start_ns" in stage_ts and "tts_first_chunk_ns" in stage_ts:
+                                trace["tts_synth_ttfb_ms"] = round(
+                                    (stage_ts["tts_first_chunk_ns"] - stage_ts["tts_request_start_ns"]) / 1e6, 3
+                                )
+                            self._session.metrics.turn_stage_traces.append(trace)
                         if not chunk.is_final:
                             total_audio_chunks += 1
                 finally:

@@ -54,6 +54,7 @@ class CompletedUtterance:
     incomplete: bool
     sample_rate: int = 16000
     encoding: str = "pcm_s16le"
+    completed_at_ns: int = field(default_factory=time.perf_counter_ns)
 
     def to_metadata_dict(self) -> dict[str, object]:
         return {
@@ -253,6 +254,7 @@ class SessionState:
         default_factory=lambda: asyncio.Queue(maxsize=DEFAULT_AUDIO_QUEUE_MAXSIZE)
     )
     audio_ws_active: bool = False
+    _audio_ws_owner: object | None = field(default=None, repr=False)
     video_ws_active: bool = False
     _video_ws_owner: object | None = field(default=None, repr=False)
     audio_consumer_task: asyncio.Task[None] | None = None
@@ -264,6 +266,20 @@ class SessionState:
     _close_waiters: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = field(
         default_factory=list, repr=False
     )
+
+    def try_claim_audio_ws(self, owner: object) -> bool:
+        """Atomically check and claim audio WebSocket ownership without awaiting."""
+        if self.audio_ws_active:
+            return False
+        self.audio_ws_active = True
+        self._audio_ws_owner = owner
+        return True
+
+    def release_audio_ws(self, owner: object) -> None:
+        """Release audio WebSocket ownership only if the caller owns the slot."""
+        if self._audio_ws_owner is owner:
+            self.audio_ws_active = False
+            self._audio_ws_owner = None
 
     def try_claim_video_ws(self, owner: object) -> bool:
         """Atomically check and claim video WebSocket ownership without awaiting."""
@@ -426,6 +442,7 @@ class SessionManager:
         self._audio_queue_maxsize = audio_queue_maxsize
         self._utterance_queue_maxsize = utterance_queue_maxsize
         self._sessions: dict[str, SessionState] = {}
+        self._silero_ort_session: object | None = None
 
     @property
     def vad_mode(self) -> VADMode:
@@ -437,7 +454,11 @@ class SessionManager:
                 raise RuntimeError(
                     "VAD_MODE='silero' requires SILERO_VAD_ONNX_PATH to point to a valid .onnx file"
                 )
-            return SileroOnnxVAD(self._silero_model_path)
+            if self._silero_ort_session is None:
+                vad = SileroOnnxVAD(self._silero_model_path)
+                self._silero_ort_session = vad._session
+                return vad
+            return SileroOnnxVAD(self._silero_model_path, session=self._silero_ort_session)  # type: ignore[arg-type]
         return EnergyVAD()
 
     def create_session(self) -> SessionState:
@@ -466,6 +487,9 @@ class SessionManager:
         if session is None:
             return False
         session.mark_closed()
+        coord = session.inference_coordinator
+        if coord is not None and hasattr(coord, "cancel_active_turn"):
+            coord.cancel_active_turn(reason="session_deleted")
         if session.audio_consumer_task and not session.audio_consumer_task.done():
             session.audio_consumer_task.cancel()
         session.reset()

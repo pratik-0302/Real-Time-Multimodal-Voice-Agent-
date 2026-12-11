@@ -299,6 +299,128 @@ class GeminiVLMProvider(VLMProvider):
             system_prompt=self._config.system_prompt,
         )
 
+    async def _stream_sse_once(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, object],
+        request: VLMRequest,
+    ) -> AsyncIterator[VLMChunk]:
+        seq = 0
+        last_usage: VLMUsage | None = None
+        last_finish_reason: str | None = None
+        provider_request_id: str | None = None
+
+        async with client.stream("POST", url, headers=headers, json=body) as resp:
+            provider_request_id = resp.headers.get("x-goog-request-id") or resp.headers.get(
+                "x-request-id"
+            )
+            if resp.status_code >= 400:
+                err_text = (await resp.aread()).decode("utf-8", errors="replace")
+                raise VLMError(
+                    f"Gemini API error HTTP {resp.status_code}: {err_text[:300]}"
+                )
+
+            lines_iter = resp.aiter_lines().__aiter__()
+            cancel_task = (
+                asyncio.create_task(request.cancel_event.wait())
+                if request.cancel_event is not None
+                else None
+            )
+            try:
+                while True:
+                    if request.cancel_event is not None and request.cancel_event.is_set():
+                        await resp.aclose()
+                        return
+
+                    next_task = asyncio.create_task(lines_iter.__anext__())
+                    wait_set: set[asyncio.Task[object]] = (
+                        {next_task, cancel_task}
+                        if cancel_task is not None and not cancel_task.done()
+                        else {next_task}
+                    )
+                    try:
+                        done, _ = await asyncio.wait(
+                            wait_set, return_when=asyncio.FIRST_COMPLETED
+                        )
+                    finally:
+                        if not next_task.done():
+                            next_task.cancel()
+                            with suppress(asyncio.CancelledError, StopAsyncIteration, Exception):
+                                await next_task
+                    if cancel_task is not None and cancel_task in done:
+                        await resp.aclose()
+                        return
+
+                    try:
+                        line = next_task.result()
+                    except StopAsyncIteration:
+                        break
+
+                    if not line or not line.startswith("data:"):
+                        continue
+                    raw_json = line[5:].strip()
+                    if not raw_json or raw_json == "[DONE]":
+                        continue
+                    try:
+                        event = json.loads(raw_json)
+                    except json.JSONDecodeError as exc:
+                        raise VLMError(f"Malformed Gemini SSE JSON chunk: {exc}") from exc
+
+                    if "error" in event and event["error"]:
+                        err_obj = event["error"]
+                        if isinstance(err_obj, dict):
+                            code = err_obj.get("code", "unknown")
+                            status = err_obj.get("status", "")
+                            msg = str(err_obj.get("message", "Unknown Gemini SSE error"))
+                            raise VLMError(
+                                f"Gemini SSE error (code={code}, status={status}): {msg[:300]}"
+                            )
+                        raise VLMError(f"Gemini SSE error: {str(err_obj)[:300]}")
+
+                    usage_meta = event.get("usageMetadata")
+                    if isinstance(usage_meta, dict):
+                        last_usage = VLMUsage(
+                            prompt_tokens=usage_meta.get("promptTokenCount"),
+                            candidates_tokens=usage_meta.get("candidatesTokenCount"),
+                            total_tokens=usage_meta.get("totalTokenCount"),
+                        )
+
+                    candidates = event.get("candidates")
+                    if isinstance(candidates, list) and candidates:
+                        cand0 = candidates[0]
+                        if isinstance(cand0, dict):
+                            if isinstance(cand0.get("finishReason"), str):
+                                last_finish_reason = cand0["finishReason"]
+                            content = cand0.get("content")
+                            if isinstance(content, dict):
+                                parts = content.get("parts") or []
+                                for part in parts:
+                                    text = part.get("text") if isinstance(part, dict) else None
+                                    if isinstance(text, str) and text:
+                                        yield VLMChunk(
+                                            delta=text,
+                                            seq=seq,
+                                            is_final=False,
+                                            provider_request_id=provider_request_id,
+                                        )
+                                        seq += 1
+            finally:
+                if cancel_task is not None and not cancel_task.done():
+                    cancel_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await cancel_task
+
+        yield VLMChunk(
+            delta="",
+            seq=seq,
+            is_final=True,
+            finish_reason=last_finish_reason or "STOP",
+            usage=last_usage,
+            provider_request_id=provider_request_id,
+        )
+
     async def stream_response(self, request: VLMRequest) -> AsyncIterator[VLMChunk]:
         wav_bytes, frames = validate_and_prepare_vlm_payload(
             request, self._limits, system_prompt=self._config.system_prompt
@@ -315,117 +437,9 @@ class GeminiVLMProvider(VLMProvider):
         client = self._external_client or httpx.AsyncClient(
             timeout=httpx.Timeout(self._config.timeout_s)
         )
-        seq = 0
-        last_usage: VLMUsage | None = None
-        last_finish_reason: str | None = None
-        provider_request_id: str | None = None
-
         try:
-            async with client.stream("POST", url, headers=headers, json=body) as resp:
-                provider_request_id = resp.headers.get("x-goog-request-id") or resp.headers.get(
-                    "x-request-id"
-                )
-                if resp.status_code >= 400:
-                    err_text = (await resp.aread()).decode("utf-8", errors="replace")
-                    raise VLMError(
-                        f"Gemini API error HTTP {resp.status_code}: {err_text[:300]}"
-                    )
-
-                lines_iter = resp.aiter_lines().__aiter__()
-                cancel_task = (
-                    asyncio.create_task(request.cancel_event.wait())
-                    if request.cancel_event is not None
-                    else None
-                )
-                try:
-                    while True:
-                        if request.cancel_event is not None and request.cancel_event.is_set():
-                            await resp.aclose()
-                            return
-
-                        next_task = asyncio.create_task(lines_iter.__anext__())
-                        wait_set: set[asyncio.Task[object]] = (
-                            {next_task, cancel_task}
-                            if cancel_task is not None and not cancel_task.done()
-                            else {next_task}
-                        )
-                        done, _ = await asyncio.wait(
-                            wait_set, return_when=asyncio.FIRST_COMPLETED
-                        )
-                        if cancel_task is not None and cancel_task in done:
-                            next_task.cancel()
-                            with suppress(asyncio.CancelledError, StopAsyncIteration, Exception):
-                                await next_task
-                            await resp.aclose()
-                            return
-
-                        try:
-                            line = next_task.result()
-                        except StopAsyncIteration:
-                            break
-
-                        if not line or not line.startswith("data:"):
-                            continue
-                        raw_json = line[5:].strip()
-                        if not raw_json or raw_json == "[DONE]":
-                            continue
-                        try:
-                            event = json.loads(raw_json)
-                        except json.JSONDecodeError as exc:
-                            raise VLMError(f"Malformed Gemini SSE JSON chunk: {exc}") from exc
-
-                        if "error" in event and event["error"]:
-                            err_obj = event["error"]
-                            if isinstance(err_obj, dict):
-                                code = err_obj.get("code", "unknown")
-                                status = err_obj.get("status", "")
-                                msg = str(err_obj.get("message", "Unknown Gemini SSE error"))
-                                raise VLMError(
-                                    f"Gemini SSE error (code={code}, status={status}): {msg[:300]}"
-                                )
-                            raise VLMError(f"Gemini SSE error: {str(err_obj)[:300]}")
-
-                        usage_meta = event.get("usageMetadata")
-                        if isinstance(usage_meta, dict):
-                            last_usage = VLMUsage(
-                                prompt_tokens=usage_meta.get("promptTokenCount"),
-                                candidates_tokens=usage_meta.get("candidatesTokenCount"),
-                                total_tokens=usage_meta.get("totalTokenCount"),
-                            )
-
-                        candidates = event.get("candidates")
-                        if isinstance(candidates, list) and candidates:
-                            cand0 = candidates[0]
-                            if isinstance(cand0, dict):
-                                if isinstance(cand0.get("finishReason"), str):
-                                    last_finish_reason = cand0["finishReason"]
-                                content = cand0.get("content")
-                                if isinstance(content, dict):
-                                    parts = content.get("parts") or []
-                                    for part in parts:
-                                        text = part.get("text") if isinstance(part, dict) else None
-                                        if isinstance(text, str) and text:
-                                            yield VLMChunk(
-                                                delta=text,
-                                                seq=seq,
-                                                is_final=False,
-                                                provider_request_id=provider_request_id,
-                                            )
-                                            seq += 1
-                finally:
-                    if cancel_task is not None and not cancel_task.done():
-                        cancel_task.cancel()
-                        with suppress(asyncio.CancelledError):
-                            await cancel_task
-
-            yield VLMChunk(
-                delta="",
-                seq=seq,
-                is_final=True,
-                finish_reason=last_finish_reason or "STOP",
-                usage=last_usage,
-                provider_request_id=provider_request_id,
-            )
+            async for chunk in self._stream_sse_once(client, url, headers, body, request):
+                yield chunk
         except httpx.TimeoutException as exc:
             raise VLMTimeoutError(
                 f"Gemini VLM request timed out after {self._config.timeout_s}s"
@@ -435,6 +449,80 @@ class GeminiVLMProvider(VLMProvider):
         finally:
             if own_client:
                 await client.aclose()
+
+
+class PersistentGeminiVLMProvider(GeminiVLMProvider):
+    """Persistent HTTP keep-alive Gemini SSE VLM provider reusing TCP/TLS across turns."""
+
+    def __init__(
+        self,
+        config: VLMConfig,
+        limits: InferenceLimitsConfig | None = None,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        super().__init__(config, limits=limits, client=client)
+        self._persistent_client: httpx.AsyncClient | None = None
+        self._client_loop_id: int | None = None
+
+    def _get_or_create_client(self) -> tuple[httpx.AsyncClient, bool]:
+        if self._external_client is not None:
+            return self._external_client, False
+        loop_id = id(asyncio.get_running_loop())
+        if self._persistent_client is None or self._client_loop_id != loop_id:
+            self._persistent_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(self._config.timeout_s),
+                limits=httpx.Limits(
+                    max_connections=8,
+                    max_keepalive_connections=4,
+                    keepalive_expiry=60.0,
+                ),
+            )
+            self._client_loop_id = loop_id
+        return self._persistent_client, True
+
+    async def aclose(self) -> None:
+        if self._persistent_client is not None:
+            client = self._persistent_client
+            self._persistent_client = None
+            self._client_loop_id = None
+            await client.aclose()
+
+    async def stream_response(self, request: VLMRequest) -> AsyncIterator[VLMChunk]:
+        wav_bytes, frames = validate_and_prepare_vlm_payload(
+            request, self._limits, system_prompt=self._config.system_prompt
+        )
+        model_seg = quote(self._config.gemini_model, safe="")
+        url = f"{self.BASE_URL}/{model_seg}:streamGenerateContent?alt=sse"
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._config.gemini_api_key,
+        }
+        body = self.build_request_body(request, wav_bytes, frames)
+
+        for attempt in range(2):
+            client, managed = self._get_or_create_client()
+            emitted_any = False
+            try:
+                async for chunk in self._stream_sse_once(client, url, headers, body, request):
+                    emitted_any = True
+                    yield chunk
+                return
+            except (httpx.RemoteProtocolError, httpx.ReadError) as exc:
+                if (
+                    managed
+                    and attempt == 0
+                    and not emitted_any
+                    and not (request.cancel_event is not None and request.cancel_event.is_set())
+                ):
+                    await self.aclose()
+                    continue
+                raise VLMError(f"Gemini HTTP transport error: {type(exc).__name__}") from exc
+            except httpx.TimeoutException as exc:
+                raise VLMTimeoutError(
+                    f"Gemini VLM request timed out after {self._config.timeout_s}s"
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise VLMError(f"Gemini HTTP transport error: {type(exc).__name__}") from exc
 
 
 class MockVLMProvider(VLMProvider):

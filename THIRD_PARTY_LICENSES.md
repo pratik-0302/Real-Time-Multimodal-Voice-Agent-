@@ -13,6 +13,10 @@ All third-party libraries used in Phase 1 use permissive open-source licenses co
 | `pytest` | MIT | Automated testing |
 | `httpx` | BSD-3-Clause | FastAPI `TestClient` / HTTP testing |
 | `pillow` | MIT-CMU | JPEG/WebP image decoding for Phase 2 frame signatures |
+| `python-dotenv` | BSD-3-Clause | `.env` configuration loading |
+| `moonshine-voice` (optional local ASR) | MIT | Local CPU streaming ASR (`ASR_PROVIDER=moonshine`) |
+| `piper-tts` (optional local TTS) | GPL-3.0-or-later | Local CPU ONNX speech synthesis (`TTS_PROVIDER=piper`) |
+| `pathvalidate` (transitive via `piper-tts`) | MIT | Safe path validation for `piper-tts` |
 
 ## Frontend (`frontend/package.json`)
 | Package | License | Purpose |
@@ -25,3 +29,5 @@ All third-party libraries used in Phase 1 use permissive open-source licenses co
 | Asset | License | Purpose |
 |---|---|---|
 | Silero VAD (ONNX) | MIT | Voice Activity Detection |
+| Piper `en_US-ljspeech-medium` (`rhasspy/piper-voices`) | Public Domain (LJ Speech dataset) | Local CPU ONNX TTS voice model (downloaded locally, gitignored) |
+| Moonshine `tiny-streaming-en` (`moonshine-voice`) | MIT | Local CPU streaming ASR model |

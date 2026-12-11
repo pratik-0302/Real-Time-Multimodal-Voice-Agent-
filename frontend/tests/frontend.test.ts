@@ -8,6 +8,11 @@ import {
 import { PcmResamplerChunker } from "../src/audio/resamplerChunker.ts";
 import { PlaybackStateController } from "../src/playback/playbackState.ts";
 import {
+  AUDIO_FRAME_HEADER_SIZE,
+  StreamingAudioPlayer,
+  parseBinaryAudioFrame,
+} from "../src/playback/streamingAudioPlayer.ts";
+import {
   classifyStartupError,
   safeCleanupResources,
 } from "../src/sessionLifecycle.ts";
@@ -162,4 +167,109 @@ test("classifyStartupError formats permission and device errors cleanly", () => 
 
   const missing = new DOMException("No camera", "NotFoundError");
   assert.match(classifyStartupError(missing), /Media device not found/);
+});
+
+function buildBinaryAudioPacket(opts: {
+  magic?: string;
+  version?: number;
+  isFinal?: boolean;
+  turnSeq?: number;
+  requestUuidByte?: number;
+  chunkSeq?: number;
+  sampleRate?: number;
+  channels?: number;
+  encodingCode?: number;
+  payloadLenField?: number;
+  payloadBytes?: Uint8Array;
+}): ArrayBuffer {
+  const payload = opts.payloadBytes ?? new Uint8Array([0x10, 0x00, 0x20, 0x00]);
+  const buf = new ArrayBuffer(AUDIO_FRAME_HEADER_SIZE + payload.byteLength);
+  const view = new DataView(buf);
+  const out = new Uint8Array(buf);
+  const magic = opts.magic ?? "VA";
+  out[0] = magic.charCodeAt(0);
+  out[1] = magic.charCodeAt(1);
+  view.setUint8(2, opts.version ?? 1);
+  view.setUint8(3, opts.isFinal ? 1 : 0);
+  view.setUint32(4, opts.turnSeq ?? 1, false);
+  out.fill(opts.requestUuidByte ?? 0xaa, 8, 24);
+  view.setUint32(24, opts.chunkSeq ?? 0, false);
+  view.setBigUint64(28, 123456n, false);
+  view.setUint32(36, opts.sampleRate ?? 24000, false);
+  view.setUint8(40, opts.channels ?? 1);
+  view.setUint8(41, opts.encodingCode ?? 1);
+  view.setUint32(42, opts.payloadLenField ?? payload.byteLength, false);
+  out.set(payload, AUDIO_FRAME_HEADER_SIZE);
+  return buf;
+}
+
+test("parseBinaryAudioFrame validates 46-byte headers and rejects malformed frames", () => {
+  const valid = buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 0 });
+  const parsed = parseBinaryAudioFrame(valid);
+  assert.equal(parsed.turnSeq, 2);
+  assert.equal(parsed.chunkSeq, 0);
+  assert.equal(parsed.sampleRate, 24000);
+  assert.equal(parsed.encoding, "pcm_s16le");
+  assert.equal(parsed.isFinal, false);
+
+  assert.throws(() => parseBinaryAudioFrame(new ArrayBuffer(10)), /too short/);
+  assert.throws(() => parseBinaryAudioFrame(buildBinaryAudioPacket({ magic: "XX" })), /magic/);
+  assert.throws(() => parseBinaryAudioFrame(buildBinaryAudioPacket({ version: 2 })), /version/);
+  assert.throws(
+    () => parseBinaryAudioFrame(buildBinaryAudioPacket({ payloadLenField: 99 })),
+    /payload_len mismatch/
+  );
+  assert.throws(
+    () =>
+      parseBinaryAudioFrame(
+        buildBinaryAudioPacket({ payloadBytes: new Uint8Array([1, 2, 3]) })
+      ),
+    /aligned/
+  );
+});
+
+test("StreamingAudioPlayer enforces chunk sequence, stale turn rejection, final marker, and timings", () => {
+  const ctrl = new PlaybackStateController();
+  const player = new StreamingAudioPlayer(ctrl);
+  const reqId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+  player.startTurn("turn_001", 1, reqId);
+
+  // Chunk 0 accepted
+  const res0 = player.handleBinaryFrame(buildBinaryAudioPacket({ turnSeq: 1, chunkSeq: 0 }));
+  assert.equal(res0.accepted, true);
+  assert.ok(player.currentLatencyMetrics?.firstAudioReceivedMs !== null);
+  assert.ok(player.currentLatencyMetrics?.firstAudioScheduledMs !== null);
+  assert.ok(player.currentLatencyMetrics?.estimatedFirstAudibleMs !== null);
+
+  // Missing chunk 1 (jumping to 2) rejected
+  const resGap = player.handleBinaryFrame(buildBinaryAudioPacket({ turnSeq: 1, chunkSeq: 2 }));
+  assert.equal(resGap.accepted, false);
+  assert.match(resGap.reason ?? "", /chunk_seq_mismatch/);
+
+  // Stale turn rejected
+  const resStale = player.handleBinaryFrame(buildBinaryAudioPacket({ turnSeq: 9, chunkSeq: 0 }));
+  assert.equal(resStale.accepted, false);
+  assert.equal(resStale.reason, "stale_or_cancelled_turn");
+
+  // Final marker at chunkSeq=1 accepted and marks turn ended
+  const resFinal = player.handleBinaryFrame(
+    buildBinaryAudioPacket({
+      turnSeq: 1,
+      chunkSeq: 1,
+      isFinal: true,
+      payloadBytes: new Uint8Array(0),
+    })
+  );
+  assert.equal(resFinal.accepted, true);
+  assert.equal(ctrl.isPlaying, false);
+
+  // Cancellation blocks subsequent audio for cancelled turn
+  player.startTurn("turn_002", 2, reqId);
+  player.cancelTurn("turn_002");
+  const resAfterCancel = player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 0 })
+  );
+  assert.equal(resAfterCancel.accepted, false);
 });

@@ -256,6 +256,7 @@ class SessionState:
     video_ws_active: bool = False
     _video_ws_owner: object | None = field(default=None, repr=False)
     audio_consumer_task: asyncio.Task[None] | None = None
+    inference_coordinator: object | None = field(default=None, repr=False)
     audio_stream_incomplete: bool = False
     backpressure_failed: bool = False
     failure_reason: str | None = None

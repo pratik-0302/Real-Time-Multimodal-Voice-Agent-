@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 import asyncio
 import base64
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 import json
 import math
@@ -193,8 +194,22 @@ def validate_and_prepare_vlm_payload(
     prev_ts: int | None = None
     validated_frames: list[VLMImageInput] = []
     for frame in request.frames:
-        if frame.encoding not in ("jpeg", "webp"):
+        norm_enc = (
+            "jpeg"
+            if frame.encoding in ("jpeg", "image/jpeg")
+            else "webp"
+            if frame.encoding in ("webp", "image/webp")
+            else None
+        )
+        if norm_enc is None:
             raise VLMValidationError(f"Unsupported frame encoding: {frame.encoding!r}")
+        if norm_enc != frame.encoding:
+            frame = VLMImageInput(
+                payload=frame.payload,
+                encoding=norm_enc,  # type: ignore[arg-type]
+                timestamp_us=frame.timestamp_us,
+                is_scene_change=frame.is_scene_change,
+            )
         if not frame.payload:
             raise VLMValidationError("Visual frame payload must not be empty")
         if len(frame.payload) > cfg.max_vlm_image_bytes:
@@ -316,57 +331,92 @@ class GeminiVLMProvider(VLMProvider):
                         f"Gemini API error HTTP {resp.status_code}: {err_text[:300]}"
                     )
 
-                async for line in resp.aiter_lines():
-                    if request.cancel_event is not None and request.cancel_event.is_set():
-                        return
-                    if not line or not line.startswith("data:"):
-                        continue
-                    raw_json = line[5:].strip()
-                    if not raw_json or raw_json == "[DONE]":
-                        continue
-                    try:
-                        event = json.loads(raw_json)
-                    except json.JSONDecodeError as exc:
-                        raise VLMError(f"Malformed Gemini SSE JSON chunk: {exc}") from exc
+                lines_iter = resp.aiter_lines().__aiter__()
+                cancel_task = (
+                    asyncio.create_task(request.cancel_event.wait())
+                    if request.cancel_event is not None
+                    else None
+                )
+                try:
+                    while True:
+                        if request.cancel_event is not None and request.cancel_event.is_set():
+                            await resp.aclose()
+                            return
 
-                    if "error" in event and event["error"]:
-                        err_obj = event["error"]
-                        if isinstance(err_obj, dict):
-                            code = err_obj.get("code", "unknown")
-                            status = err_obj.get("status", "")
-                            msg = str(err_obj.get("message", "Unknown Gemini SSE error"))
-                            raise VLMError(
-                                f"Gemini SSE error (code={code}, status={status}): {msg[:300]}"
-                            )
-                        raise VLMError(f"Gemini SSE error: {str(err_obj)[:300]}")
-
-                    usage_meta = event.get("usageMetadata")
-                    if isinstance(usage_meta, dict):
-                        last_usage = VLMUsage(
-                            prompt_tokens=usage_meta.get("promptTokenCount"),
-                            candidates_tokens=usage_meta.get("candidatesTokenCount"),
-                            total_tokens=usage_meta.get("totalTokenCount"),
+                        next_task = asyncio.create_task(lines_iter.__anext__())
+                        wait_set: set[asyncio.Task[object]] = (
+                            {next_task, cancel_task}
+                            if cancel_task is not None and not cancel_task.done()
+                            else {next_task}
                         )
+                        done, _ = await asyncio.wait(
+                            wait_set, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if cancel_task is not None and cancel_task in done:
+                            next_task.cancel()
+                            with suppress(asyncio.CancelledError, StopAsyncIteration, Exception):
+                                await next_task
+                            await resp.aclose()
+                            return
 
-                    candidates = event.get("candidates")
-                    if isinstance(candidates, list) and candidates:
-                        cand0 = candidates[0]
-                        if isinstance(cand0, dict):
-                            if isinstance(cand0.get("finishReason"), str):
-                                last_finish_reason = cand0["finishReason"]
-                            content = cand0.get("content")
-                            if isinstance(content, dict):
-                                parts = content.get("parts") or []
-                                for part in parts:
-                                    text = part.get("text") if isinstance(part, dict) else None
-                                    if isinstance(text, str) and text:
-                                        yield VLMChunk(
-                                            delta=text,
-                                            seq=seq,
-                                            is_final=False,
-                                            provider_request_id=provider_request_id,
-                                        )
-                                        seq += 1
+                        try:
+                            line = next_task.result()
+                        except StopAsyncIteration:
+                            break
+
+                        if not line or not line.startswith("data:"):
+                            continue
+                        raw_json = line[5:].strip()
+                        if not raw_json or raw_json == "[DONE]":
+                            continue
+                        try:
+                            event = json.loads(raw_json)
+                        except json.JSONDecodeError as exc:
+                            raise VLMError(f"Malformed Gemini SSE JSON chunk: {exc}") from exc
+
+                        if "error" in event and event["error"]:
+                            err_obj = event["error"]
+                            if isinstance(err_obj, dict):
+                                code = err_obj.get("code", "unknown")
+                                status = err_obj.get("status", "")
+                                msg = str(err_obj.get("message", "Unknown Gemini SSE error"))
+                                raise VLMError(
+                                    f"Gemini SSE error (code={code}, status={status}): {msg[:300]}"
+                                )
+                            raise VLMError(f"Gemini SSE error: {str(err_obj)[:300]}")
+
+                        usage_meta = event.get("usageMetadata")
+                        if isinstance(usage_meta, dict):
+                            last_usage = VLMUsage(
+                                prompt_tokens=usage_meta.get("promptTokenCount"),
+                                candidates_tokens=usage_meta.get("candidatesTokenCount"),
+                                total_tokens=usage_meta.get("totalTokenCount"),
+                            )
+
+                        candidates = event.get("candidates")
+                        if isinstance(candidates, list) and candidates:
+                            cand0 = candidates[0]
+                            if isinstance(cand0, dict):
+                                if isinstance(cand0.get("finishReason"), str):
+                                    last_finish_reason = cand0["finishReason"]
+                                content = cand0.get("content")
+                                if isinstance(content, dict):
+                                    parts = content.get("parts") or []
+                                    for part in parts:
+                                        text = part.get("text") if isinstance(part, dict) else None
+                                        if isinstance(text, str) and text:
+                                            yield VLMChunk(
+                                                delta=text,
+                                                seq=seq,
+                                                is_final=False,
+                                                provider_request_id=provider_request_id,
+                                            )
+                                            seq += 1
+                finally:
+                    if cancel_task is not None and not cancel_task.done():
+                        cancel_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await cancel_task
 
             yield VLMChunk(
                 delta="",

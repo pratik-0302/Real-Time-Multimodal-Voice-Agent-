@@ -11,6 +11,10 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from app.audio.diagnostics import VADFrameDiagnostics
 from app.audio.packet_parser import AudioPacketError, parse_audio_packet
 from app.audio.state_machine import SpeechState
+from app.inference.config import InferenceConfig
+from app.inference.pipeline import QueuedBinaryAudio, SessionInferenceCoordinator
+from app.inference.tts import ElevenLabsTTSProvider, MockTTSProvider, TTSProvider
+from app.inference.vlm import GeminiVLMProvider, MockVLMProvider, VLMProvider
 from app.session import (
     AudioQueueItem,
     SessionManager,
@@ -31,6 +35,8 @@ CRITICAL_EVENT_TYPES = frozenset(
         "audio_overflow",
         "utterance_overflow",
         "session_error",
+        "inference_cancelled",
+        "inference_error",
     }
 )
 
@@ -40,23 +46,156 @@ class CriticalEventQueueFullError(RuntimeError):
 
 
 class OutgoingEventQueue:
-    """Dual-lane bounded WebSocket queue guaranteeing critical events are never evicted."""
+    """3-lane bounded WebSocket queue: critical JSON > normal JSON > binary TTS audio."""
 
     def __init__(
         self,
         critical_maxsize: int = OUTGOING_CRITICAL_QUEUE_MAXSIZE,
         normal_maxsize: int = OUTGOING_NORMAL_QUEUE_MAXSIZE,
+        binary_audio_max_chunks: int = 64,
+        binary_audio_max_bytes: int = 512 * 1024,
+        binary_audio_max_duration_ms: float = 8000.0,
     ) -> None:
+        from collections import deque
+
         self.critical: asyncio.Queue[dict[str, object]] = asyncio.Queue(
             maxsize=critical_maxsize
         )
         self.normal: asyncio.Queue[dict[str, object]] = asyncio.Queue(
             maxsize=normal_maxsize
         )
+        self.binary_audio: deque[QueuedBinaryAudio] = deque()
+        self.binary_audio_max_chunks = binary_audio_max_chunks
+        self.binary_audio_max_bytes = binary_audio_max_bytes
+        self.binary_audio_max_duration_ms = binary_audio_max_duration_ms
+        self._binary_bytes = 0
+        self._binary_duration_ms = 0.0
         self._ready = asyncio.Event()
+        self._binary_space_cond = asyncio.Condition()
 
     def total_qsize(self) -> int:
-        return self.critical.qsize() + self.normal.qsize()
+        return self.critical.qsize() + self.normal.qsize() + len(self.binary_audio)
+
+    def _binary_has_space(self, item: QueuedBinaryAudio) -> bool:
+        if len(self.binary_audio) >= self.binary_audio_max_chunks:
+            return False
+        if (self._binary_bytes + len(item.raw_bytes)) > self.binary_audio_max_bytes:
+            return False
+        if (self._binary_duration_ms + item.duration_ms) > self.binary_audio_max_duration_ms:
+            return False
+        return True
+
+    def _sync_binary_metrics(self, session: SessionState) -> None:
+        session.metrics.binary_audio_queue_depth = len(self.binary_audio)
+        session.metrics.binary_audio_queue_bytes = self._binary_bytes
+        session.metrics.outgoing_ws_queue_depth = self.total_qsize()
+
+    async def put_binary_audio(
+        self,
+        item: QueuedBinaryAudio,
+        session: SessionState,
+        cancel_event: asyncio.Event | None = None,
+        timeout_s: float = 0.5,
+    ) -> bool:
+        """Enqueue a binary TTS audio chunk with FIFO backpressure; never evict chunks."""
+        deadline = time.monotonic() + timeout_s
+        waited = False
+        async with self._binary_space_cond:
+            while not self._binary_has_space(item):
+                if cancel_event is not None and cancel_event.is_set():
+                    return False
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    session.metrics.binary_audio_saturation_cancellations += 1
+                    return False
+                if not waited:
+                    waited = True
+                    session.metrics.binary_audio_backpressure_waits += 1
+                wait_coro = self._binary_space_cond.wait()
+                if cancel_event is None:
+                    try:
+                        await asyncio.wait_for(wait_coro, timeout=remaining)
+                    except asyncio.TimeoutError:
+                        if not self._binary_has_space(item):
+                            session.metrics.binary_audio_saturation_cancellations += 1
+                            return False
+                else:
+                    wait_task = asyncio.create_task(wait_coro)
+                    cancel_task = asyncio.create_task(cancel_event.wait())
+                    done, pending = await asyncio.wait(
+                        {wait_task, cancel_task},
+                        timeout=remaining,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    for p in pending:
+                        p.cancel()
+                        with suppress(asyncio.CancelledError, Exception):
+                            await p
+                    if not done:
+                        if not self._binary_has_space(item):
+                            session.metrics.binary_audio_saturation_cancellations += 1
+                            return False
+                    elif cancel_task in done:
+                        return False
+
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            self.binary_audio.append(item)
+            self._binary_bytes += len(item.raw_bytes)
+            self._binary_duration_ms += item.duration_ms
+            self._sync_binary_metrics(session)
+            self._ready.set()
+            return True
+
+    async def purge_turn_audio(self, turn_seq: int, session: SessionState | None = None) -> int:
+        """Remove all queued binary audio chunks belonging to a cancelled turn."""
+        removed = 0
+        async with self._binary_space_cond:
+            if self.binary_audio:
+                from collections import deque
+
+                kept: deque[QueuedBinaryAudio] = deque()
+                new_bytes = 0
+                new_dur = 0.0
+                for entry in self.binary_audio:
+                    if entry.turn_seq == turn_seq:
+                        removed += 1
+                    else:
+                        kept.append(entry)
+                        new_bytes += len(entry.raw_bytes)
+                        new_dur += entry.duration_ms
+                self.binary_audio = kept
+                self._binary_bytes = new_bytes
+                self._binary_duration_ms = new_dur
+                if session is not None:
+                    self._sync_binary_metrics(session)
+            self._binary_space_cond.notify_all()
+        return removed
+
+    def purge_turn_audio_nowait(
+        self, turn_seq: int, session: SessionState | None = None
+    ) -> int:
+        """Synchronous purge helper for immediate cancellation paths."""
+        removed = 0
+        if self.binary_audio:
+            from collections import deque
+
+            kept: deque[QueuedBinaryAudio] = deque()
+            new_bytes = 0
+            new_dur = 0.0
+            for entry in self.binary_audio:
+                if entry.turn_seq == turn_seq:
+                    removed += 1
+                else:
+                    kept.append(entry)
+                    new_bytes += len(entry.raw_bytes)
+                    new_dur += entry.duration_ms
+            self.binary_audio = kept
+            self._binary_bytes = new_bytes
+            self._binary_duration_ms = new_dur
+            if session is not None:
+                self._sync_binary_metrics(session)
+        return removed
 
     def put_nowait(
         self, payload: dict[str, object], session: SessionState
@@ -95,7 +234,7 @@ class OutgoingEventQueue:
         return True
 
     async def get(self) -> tuple[dict[str, object], asyncio.Queue[dict[str, object]]]:
-        """Always drain critical events before normal events."""
+        """Always drain critical events before normal events (Phase 1 compatibility)."""
         while True:
             if not self.critical.empty():
                 return self.critical.get_nowait(), self.critical
@@ -103,6 +242,31 @@ class OutgoingEventQueue:
                 return self.normal.get_nowait(), self.normal
             self._ready.clear()
             if self.critical.empty() and self.normal.empty():
+                await self._ready.wait()
+
+    async def get_outbound(
+        self, session: SessionState | None = None
+    ) -> tuple[str, object, asyncio.Queue[dict[str, object]] | None]:
+        """Drain critical JSON > normal JSON > binary TTS audio."""
+        while True:
+            if not self.critical.empty():
+                return "json", self.critical.get_nowait(), self.critical
+            if not self.normal.empty():
+                return "json", self.normal.get_nowait(), self.normal
+            if self.binary_audio:
+                async with self._binary_space_cond:
+                    if self.binary_audio:
+                        item = self.binary_audio.popleft()
+                        self._binary_bytes -= len(item.raw_bytes)
+                        self._binary_duration_ms = max(
+                            0.0, self._binary_duration_ms - item.duration_ms
+                        )
+                        if session is not None:
+                            self._sync_binary_metrics(session)
+                        self._binary_space_cond.notify_all()
+                        return "binary", item, None
+            self._ready.clear()
+            if self.critical.empty() and self.normal.empty() and not self.binary_audio:
                 await self._ready.wait()
 
 
@@ -184,19 +348,41 @@ async def delete_session(session_id: str) -> dict[str, str]:
     return {"session_id": session_id, "status": "deleted"}
 
 
+def _build_inference_providers() -> tuple[VLMProvider, TTSProvider, InferenceConfig]:
+    cfg = InferenceConfig.from_env()
+    vlm: VLMProvider = (
+        GeminiVLMProvider(cfg.vlm, limits=cfg.limits)
+        if cfg.vlm.provider == "gemini"
+        else MockVLMProvider(limits=cfg.limits)
+    )
+    tts: TTSProvider = (
+        ElevenLabsTTSProvider(cfg.tts, limits=cfg.limits)
+        if cfg.tts.provider == "elevenlabs"
+        else MockTTSProvider(limits=cfg.limits)
+    )
+    return vlm, tts, cfg
+
+
 async def _ws_writer_loop(
     websocket: WebSocket,
     outgoing: OutgoingEventQueue,
     session: SessionState,
 ) -> None:
-    """Serialize all outgoing WebSocket JSON writes through a single task."""
+    """Serialize all outgoing WebSocket JSON and binary TTS writes through a single task."""
     while True:
-        payload, source_queue = await outgoing.get()
+        kind, payload, source_queue = await outgoing.get_outbound(session)
         session.metrics.outgoing_ws_queue_depth = outgoing.total_qsize()
-        try:
-            await websocket.send_json(payload)
-        finally:
-            source_queue.task_done()
+        if kind == "json":
+            assert source_queue is not None
+            try:
+                await websocket.send_json(payload)
+            finally:
+                source_queue.task_done()
+        else:
+            item = payload
+            assert isinstance(item, QueuedBinaryAudio)
+            if session.playback.is_turn_valid(item.turn_id):
+                await websocket.send_bytes(item.raw_bytes)
 
 
 def _finish_utterance_safely(
@@ -339,32 +525,47 @@ async def _audio_consumer_loop(
                     )
                 elif event_name == "barge_in":
                     session.metrics.barge_in_count += 1
-                    turn_id = session.playback.active_turn_id
-                    _dispatch_outgoing(
-                        outgoing,
-                        {
-                            "type": "barge_in",
-                            "session_id": session.session_id,
-                            "turn_id": turn_id,
-                            "timestamp_us": packet.timestamp_us,
-                        },
-                        session,
-                        backpressure_close,
-                    )
-                    stop_payload = session.playback.cancel_active_turn(
-                        reason="user_interruption"
-                    )
-                    if stop_payload is not None:
+                    coordinator = session.inference_coordinator
+                    if isinstance(coordinator, SessionInferenceCoordinator) and coordinator.active_turn_id is not None:
                         _dispatch_outgoing(
                             outgoing,
                             {
-                                **stop_payload,
+                                "type": "barge_in",
                                 "session_id": session.session_id,
+                                "turn_id": coordinator.active_turn_id,
                                 "timestamp_us": packet.timestamp_us,
                             },
                             session,
                             backpressure_close,
                         )
+                        coordinator.cancel_active_turn(reason="user_interruption")
+                    else:
+                        turn_id = session.playback.active_turn_id
+                        _dispatch_outgoing(
+                            outgoing,
+                            {
+                                "type": "barge_in",
+                                "session_id": session.session_id,
+                                "turn_id": turn_id,
+                                "timestamp_us": packet.timestamp_us,
+                            },
+                            session,
+                            backpressure_close,
+                        )
+                        stop_payload = session.playback.cancel_active_turn(
+                            reason="user_interruption"
+                        )
+                        if stop_payload is not None:
+                            _dispatch_outgoing(
+                                outgoing,
+                                {
+                                    **stop_payload,
+                                    "session_id": session.session_id,
+                                    "timestamp_us": packet.timestamp_us,
+                                },
+                                session,
+                                backpressure_close,
+                            )
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -482,8 +683,32 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
     session.audio_ws_active = True
     session.reset_audio_pipeline()
 
-    outgoing = OutgoingEventQueue()
+    vlm_provider, tts_provider, inf_cfg = _build_inference_providers()
+    outgoing = OutgoingEventQueue(
+        binary_audio_max_chunks=inf_cfg.limits.binary_audio_max_chunks,
+        binary_audio_max_bytes=inf_cfg.limits.binary_audio_max_bytes,
+        binary_audio_max_duration_ms=float(inf_cfg.limits.binary_audio_max_duration_ms),
+    )
     backpressure_close = asyncio.Event()
+    coordinator = SessionInferenceCoordinator(
+        session=session,
+        vlm_provider=vlm_provider,
+        tts_provider=tts_provider,
+        dispatch_json=lambda payload: _dispatch_outgoing(
+            outgoing, payload, session, backpressure_close
+        ),
+        enqueue_binary_audio=lambda item, cancel_ev, timeout_s: outgoing.put_binary_audio(
+            item, session, cancel_event=cancel_ev, timeout_s=timeout_s
+        ),
+        purge_turn_audio=lambda turn_seq: outgoing.purge_turn_audio_nowait(
+            turn_seq, session
+        ),
+        limits=inf_cfg.limits,
+    )
+    session.inference_coordinator = coordinator
+    if websocket.query_params.get("inference") in ("1", "true", "yes"):
+        coordinator.start()
+
     writer_task = asyncio.create_task(_ws_writer_loop(websocket, outgoing, session))
     consumer_task = asyncio.create_task(
         _audio_consumer_loop(outgoing, session, backpressure_close)
@@ -666,11 +891,20 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                         )
                 elif event_type == "playback_ended" and isinstance(turn_id, str):
                     session.playback.on_playback_ended(turn_id)
+                elif event_type == "start_inference":
+                    coordinator.start()
+                elif event_type == "cancel_response":
+                    reason = event.get("reason")
+                    coordinator.cancel_active_turn(
+                        reason=reason if isinstance(reason, str) else "client_cancelled"
+                    )
     except WebSocketDisconnect:
         pass
     finally:
         session.audio_ws_active = False
         session.audio_consumer_task = None
+        await coordinator.stop()
+        session.inference_coordinator = None
         consumer_task.cancel()
         writer_task.cancel()
         with suppress(asyncio.CancelledError):

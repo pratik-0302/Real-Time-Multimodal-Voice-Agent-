@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { AudioCaptureController, startAudioCapture } from "./audio/audioCapture";
 import { AudioServerEvent, AudioSocketClient } from "./audio/audioSocket";
 import { PlaybackStateController } from "./playback/playbackState";
+import { StreamingAudioPlayer } from "./playback/streamingAudioPlayer";
 import {
   ActiveSessionResources,
   classifyStartupError,
@@ -20,6 +21,7 @@ export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef<ActiveSessionResources | null>(null);
   const playbackRef = useRef(new PlaybackStateController());
+  const playerRef = useRef(new StreamingAudioPlayer(playbackRef.current));
 
   const logEvent = (msg: string) => {
     setEvents((prev) => [`[${new Date().toISOString()}] ${msg}`, ...prev].slice(0, 50));
@@ -50,8 +52,20 @@ export default function App() {
       const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const wsBase = `${wsProtocol}//${window.location.host}`;
 
+      await playerRef.current.ensureAudioContext();
+
       audioWs = new AudioSocketClient(sid, wsBase, playbackRef.current, {
-        onServerEvent: (ev: AudioServerEvent) => logEvent(JSON.stringify(ev)),
+        onServerEvent: (ev: AudioServerEvent) => {
+          if (ev.type === "inference_started") {
+            playerRef.current.startTurn(ev.turn_id, ev.turn_seq, ev.request_id);
+          } else if (ev.type === "inference_cancelled" || ev.type === "stop_playback") {
+            playerRef.current.cancelTurn(ev.turn_id);
+          }
+          logEvent(JSON.stringify(ev));
+        },
+        onBinaryAudio: (buf: ArrayBuffer) => {
+          playerRef.current.handleBinaryFrame(buf);
+        },
       });
       videoWs = new VideoSocketClient(sid, wsBase);
 
@@ -101,6 +115,7 @@ export default function App() {
         logEvent(`Shutdown warnings: ${cleanupErrors.join("; ")}`);
       }
     }
+    await playerRef.current.close();
     playbackRef.current.reset();
     setSessionId(null);
     setRunning(false);

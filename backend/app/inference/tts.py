@@ -384,7 +384,12 @@ class ElevenLabsTTSProvider(TTSProvider):
                     return
 
                 if not sender_task.done():
-                    await sender_task
+                    with suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(asyncio.shield(sender_task), timeout=0.05)
+                if not sender_task.done():
+                    sender_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await sender_task
                 else:
                     sender_exc = sender_task.exception()
                     if sender_exc is not None:

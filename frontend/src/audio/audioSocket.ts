@@ -42,6 +42,69 @@ export type AudioServerEvent =
       type: "session_error";
       session_id: string;
       error: string;
+    }
+  | {
+      type: "inference_started";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      utterance_id: number;
+      last_voiced_timestamp_us: number;
+      selected_frames: number;
+      visual_payload_bytes: number;
+    }
+  | {
+      type: "vlm_text_delta";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      delta: string;
+      seq: number;
+    }
+  | {
+      type: "vlm_completed";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      text: string;
+    }
+  | {
+      type: "tts_started";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      encoding: string;
+      sample_rate: number;
+      channels: number;
+    }
+  | {
+      type: "tts_completed";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      total_chunks: number;
+    }
+  | {
+      type: "inference_cancelled";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      reason: string;
+    }
+  | {
+      type: "inference_error";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      stage: string;
+      error: string;
     };
 
 export interface AudioSocketHandlers {
@@ -49,6 +112,7 @@ export interface AudioSocketHandlers {
   onClose?: (event: CloseEvent) => void;
   onError?: (event: Event) => void;
   onServerEvent?: (event: AudioServerEvent) => void;
+  onBinaryAudio?: (buffer: ArrayBuffer) => void;
 }
 
 export class AudioSocketClient {
@@ -72,7 +136,7 @@ export class AudioSocketClient {
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}`);
+      const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}?inference=1`);
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {
@@ -93,7 +157,11 @@ export class AudioSocketClient {
         this.handlers.onClose?.(ev);
       };
 
-      ws.onmessage = (msg: MessageEvent<string>) => {
+      ws.onmessage = (msg: MessageEvent<string | ArrayBuffer>) => {
+        if (msg.data instanceof ArrayBuffer) {
+          this.handlers.onBinaryAudio?.(msg.data);
+          return;
+        }
         if (typeof msg.data !== "string") {
           return;
         }

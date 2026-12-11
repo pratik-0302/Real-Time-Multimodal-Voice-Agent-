@@ -71,12 +71,22 @@ class SessionMetrics:
     speech_end_count: int = 0
     short_utterances_rejected: int = 0
     barge_in_count: int = 0
+    binary_audio_queue_depth: int = 0
+    binary_audio_queue_bytes: int = 0
+    binary_audio_backpressure_waits: int = 0
+    binary_audio_saturation_cancellations: int = 0
+    inference_turns_started: int = 0
+    inference_turns_completed: int = 0
+    inference_turns_cancelled: int = 0
+    inference_errors: int = 0
     vad_inference_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     audio_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     video_signature_extraction_ns: deque[int] = field(
         default_factory=lambda: deque(maxlen=2048)
     )
     video_selection_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_ttft_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    tts_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
 
     def record_vad_ns(self, duration_ns: int) -> None:
         self.vad_inference_ns.append(duration_ns)
@@ -149,10 +159,20 @@ class SessionMetrics:
             "speech_end_count": self.speech_end_count,
             "short_utterances_rejected": self.short_utterances_rejected,
             "barge_in_count": self.barge_in_count,
+            "binary_audio_queue_depth": self.binary_audio_queue_depth,
+            "binary_audio_queue_bytes": self.binary_audio_queue_bytes,
+            "binary_audio_backpressure_waits": self.binary_audio_backpressure_waits,
+            "binary_audio_saturation_cancellations": self.binary_audio_saturation_cancellations,
+            "inference_turns_started": self.inference_turns_started,
+            "inference_turns_completed": self.inference_turns_completed,
+            "inference_turns_cancelled": self.inference_turns_cancelled,
+            "inference_errors": self.inference_errors,
             "vad_inference": summarize_ns_to_ms(list(self.vad_inference_ns)),
             "audio_queue_wait": summarize_ns_to_ms(list(self.audio_queue_wait_ns)),
             "video_signature_extraction": summarize_ns_to_ms(
                 list(self.video_signature_extraction_ns)
             ),
             "video_selection": summarize_ns_to_ms(list(self.video_selection_ns)),
+            "vlm_ttft": summarize_ns_to_ms(list(self.vlm_ttft_ns)),
+            "tts_ttfb": summarize_ns_to_ms(list(self.tts_ttfb_ns)),
         }

@@ -344,3 +344,53 @@ def test_disconnect_during_speaking_and_hangover_finalizes_incomplete_utterance(
 
     # Repeated start/stop cycles leave zero active sessions
     assert client.get("/health").json()["active_sessions"] == 0
+
+
+def test_video_websocket_single_connection_reconnect_and_delete_wakeup() -> None:
+    import threading
+    from io import BytesIO
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGB", (16, 16), color=(120, 40, 200)).save(buf, format="JPEG", quality=80)
+    jpeg_payload = buf.getvalue()
+
+    def _make_video_pkt(seq: int, ts_us: int) -> bytes:
+        header = struct.pack(">IQHHBBI", seq, ts_us, 16, 16, 1, 0, len(jpeg_payload))
+        return header + jpeg_payload
+
+    client = TestClient(app)
+    sid = client.post("/api/session").json()["session_id"]
+    session = session_manager.get_session(sid)
+    assert session is not None
+
+    with client.websocket_connect(f"/ws/video/{sid}") as ws1:
+        assert session.video_ws_active is True
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with client.websocket_connect(f"/ws/video/{sid}") as ws2:
+                ws2.receive_text()
+        assert exc_info.value.code == 4009
+
+    # Guard released after disconnect, allowing reconnect
+    assert session.video_ws_active is False
+
+    delete_result: list[int] = []
+
+    def _delete_soon() -> None:
+        resp = client.delete(f"/api/session/{sid}")
+        delete_result.append(resp.status_code)
+
+    with client.websocket_connect(f"/ws/video/{sid}") as ws_reconnected:
+        assert session.video_ws_active is True
+        ws_reconnected.send_bytes(_make_video_pkt(0, 1_000_000))
+        timer = threading.Timer(0.05, _delete_soon)
+        timer.start()
+        try:
+            with pytest.raises(WebSocketDisconnect) as close_exc:
+                ws_reconnected.receive_text()
+            assert close_exc.value.code == 1000
+        finally:
+            timer.join(timeout=2.0)
+
+    assert delete_result == [200]
+    assert client.get("/health").json()["active_sessions"] == 0

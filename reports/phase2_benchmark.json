@@ -1,0 +1,1131 @@
+{
+  "environment": {
+    "os": "Darwin",
+    "machine": "arm64",
+    "python": "3.13.7",
+    "vlm_tokens_measured": false,
+    "vlm_note": "No VLM integration in Phase 2; token savings not yet measured."
+  },
+  "measurement_definitions": {
+    "scenario_signature_ms": "Cumulative signature extraction time across all frames in one scenario (single run, ms).",
+    "scenario_push_ms": "Cumulative buffer insertion time across all frames in one scenario (single run, ms).",
+    "scenario_selection_ms": "Single select_frames() call duration at the end of one scenario (single run, ms).",
+    "peak_tracemalloc_bytes": "Peak Python heap allocation measured by tracemalloc across one scenario's ingestion + selection (single run, bytes).",
+    "latency_percentiles.signature_ms_per_frame": "Per-frame signature extraction duration across 50 measured runs after 10 warm-up runs (ms).",
+    "latency_percentiles.push_ms_per_frame": "Per-frame push duration across 50 measured runs after 10 warm-up runs (ms).",
+    "latency_percentiles.selection_ms_per_call": "Per-call selection duration across 50 measured runs after 10 warm-up runs (ms)."
+  },
+  "config": {
+    "capacity": 12,
+    "max_age_us": 5000000,
+    "max_buffer_bytes": 4194304,
+    "similarity_dhash_threshold": 4,
+    "similarity_mad_threshold": 0.025,
+    "scene_change_mad_threshold": 0.08,
+    "max_idle_heartbeat_us": 1500000,
+    "recent_compare_count": 4
+  },
+  "max_context_frames": 4,
+  "latency_percentiles": {
+    "warmup_runs": 10,
+    "measured_runs": 50,
+    "optimized": {
+      "signature_ms_per_frame": {
+        "sample_count": 4300,
+        "median_ms": 0.1547,
+        "p95_ms": 0.9882,
+        "p99_ms": 1.1674,
+        "max_ms": 2.6275
+      },
+      "push_ms_per_frame": {
+        "sample_count": 4300,
+        "median_ms": 0.1703,
+        "p95_ms": 1.009,
+        "p99_ms": 1.1978,
+        "max_ms": 2.6749
+      },
+      "selection_ms_per_call": {
+        "sample_count": 350,
+        "median_ms": 0.0232,
+        "p95_ms": 0.2666,
+        "p99_ms": 0.2778,
+        "max_ms": 0.3383
+      }
+    },
+    "baseline_fifo": {
+      "push_ms_per_frame": {
+        "sample_count": 4300,
+        "median_ms": 0.0002,
+        "p95_ms": 0.0003,
+        "p99_ms": 0.0004,
+        "max_ms": 0.0069
+      },
+      "selection_ms_per_call": {
+        "sample_count": 350,
+        "median_ms": 0.0012,
+        "p95_ms": 0.0015,
+        "p99_ms": 0.0026,
+        "max_ms": 0.0049
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "scenario": "1_static_scene",
+      "description": "16 identical 640x480 JPEG frames at 2 FPS (8.0s).",
+      "incoming_frames": 16,
+      "input_payload_bytes": 153744,
+      "ground_truth_transitions": 0,
+      "ground_truth_events": 0,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            12,
+            13,
+            14,
+            15
+          ],
+          "retained_bytes": 105699,
+          "selected_bytes": 38436,
+          "signature_ms": 0.0,
+          "push_ms": 0.0149,
+          "selection_ms": 0.0054,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 20.0,
+          "duplicate_selection_pct": 75.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 4,
+          "rejected_redundant": 10,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            6,
+            9,
+            12,
+            15
+          ],
+          "retained_bytes": 38436,
+          "selected_bytes": 38436,
+          "signature_ms": 4.8224,
+          "push_ms": 6.032,
+          "selection_ms": 0.0065,
+          "peak_tracemalloc_bytes": 80385,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 60.0,
+          "duplicate_selection_pct": 75.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 4,
+          "rejected_redundant": 10,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            6,
+            9,
+            12,
+            15
+          ],
+          "retained_bytes": 38436,
+          "selected_bytes": 38436,
+          "signature_ms": 4.8135,
+          "push_ms": 6.0222,
+          "selection_ms": 0.0063,
+          "peak_tracemalloc_bytes": 77166,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 60.0,
+          "duplicate_selection_pct": 75.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 4,
+          "rejected_redundant": 10,
+          "scene_changes_detected": 0,
+          "selected_count": 1,
+          "selected_seqs": [
+            15
+          ],
+          "retained_bytes": 38436,
+          "selected_bytes": 9609,
+          "signature_ms": 4.5473,
+          "push_ms": 5.6535,
+          "selection_ms": 0.1127,
+          "peak_tracemalloc_bytes": 76838,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 0.0,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          12,
+          13,
+          14,
+          15
+        ],
+        "retained_bytes": 105699,
+        "selected_bytes": 38436,
+        "signature_ms": 0.0,
+        "push_ms": 0.0149,
+        "selection_ms": 0.0054,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 20.0,
+        "duplicate_selection_pct": 75.0
+      },
+      "optimized": {
+        "retained_frames": 4,
+        "rejected_redundant": 10,
+        "scene_changes_detected": 0,
+        "selected_count": 1,
+        "selected_seqs": [
+          15
+        ],
+        "retained_bytes": 38436,
+        "selected_bytes": 9609,
+        "signature_ms": 4.5473,
+        "push_ms": 5.6535,
+        "selection_ms": 0.1127,
+        "peak_tracemalloc_bytes": 76838,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 0.0,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 63.64,
+        "retained_bytes_reduction_pct": 63.64,
+        "selected_bytes_reduction_pct": 75.0
+      }
+    },
+    {
+      "scenario": "2_moving_object",
+      "description": "12 frames with a 160x140 high-contrast object shifting every 2 frames.",
+      "incoming_frames": 12,
+      "input_payload_bytes": 114882,
+      "ground_truth_transitions": 0,
+      "ground_truth_events": 5,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 105287,
+          "selected_bytes": 38178,
+          "signature_ms": 0.0,
+          "push_ms": 0.0078,
+          "selection_ms": 0.0041,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 40.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 50.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            4,
+            6,
+            8,
+            10
+          ],
+          "retained_bytes": 47846,
+          "selected_bytes": 38243,
+          "signature_ms": 3.483,
+          "push_ms": 4.2182,
+          "selection_ms": 0.0057,
+          "peak_tracemalloc_bytes": 79395,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 80.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 54.55,
+          "duplicate_selection_pct": 0.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            4,
+            6,
+            8,
+            10
+          ],
+          "retained_bytes": 47846,
+          "selected_bytes": 38243,
+          "signature_ms": 3.421,
+          "push_ms": 4.1375,
+          "selection_ms": 0.0054,
+          "peak_tracemalloc_bytes": 79468,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 80.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 54.55,
+          "duplicate_selection_pct": 0.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            2,
+            4,
+            6,
+            10
+          ],
+          "retained_bytes": 47846,
+          "selected_bytes": 38279,
+          "signature_ms": 3.299,
+          "push_ms": 3.9968,
+          "selection_ms": 0.6099,
+          "peak_tracemalloc_bytes": 79120,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 80.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 72.73,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "retained_bytes": 105287,
+        "selected_bytes": 38178,
+        "signature_ms": 0.0,
+        "push_ms": 0.0078,
+        "selection_ms": 0.0041,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 40.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 27.27,
+        "duplicate_selection_pct": 50.0
+      },
+      "optimized": {
+        "retained_frames": 5,
+        "rejected_redundant": 6,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          2,
+          4,
+          6,
+          10
+        ],
+        "retained_bytes": 47846,
+        "selected_bytes": 38279,
+        "signature_ms": 3.299,
+        "push_ms": 3.9968,
+        "selection_ms": 0.6099,
+        "peak_tracemalloc_bytes": 79120,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 80.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 72.73,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 54.55,
+        "retained_bytes_reduction_pct": 54.56,
+        "selected_bytes_reduction_pct": -0.26
+      }
+    },
+    {
+      "scenario": "3_scene_transitions",
+      "description": "12 frames transitioning across 4 distinct scenes at seq 3, 6, 9 (all within 5s window).",
+      "incoming_frames": 12,
+      "input_payload_bytes": 80970,
+      "ground_truth_transitions": 3,
+      "ground_truth_events": 3,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 71361,
+          "selected_bytes": 22291,
+          "signature_ms": 0.0,
+          "push_ms": 0.008,
+          "selection_ms": 0.0039,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 33.33,
+          "event_retention_pct": 33.33,
+          "missed_transitions": 2,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 50.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 3,
+          "rejected_redundant": 8,
+          "scene_changes_detected": 0,
+          "selected_count": 3,
+          "selected_seqs": [
+            3,
+            6,
+            9
+          ],
+          "retained_bytes": 17381,
+          "selected_bytes": 17381,
+          "signature_ms": 3.2067,
+          "push_ms": 3.9653,
+          "selection_ms": 0.0047,
+          "peak_tracemalloc_bytes": 76462,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 54.55,
+          "duplicate_selection_pct": 0.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 3,
+          "rejected_redundant": 8,
+          "scene_changes_detected": 3,
+          "selected_count": 3,
+          "selected_seqs": [
+            3,
+            6,
+            9
+          ],
+          "retained_bytes": 17381,
+          "selected_bytes": 17381,
+          "signature_ms": 3.3073,
+          "push_ms": 4.1479,
+          "selection_ms": 0.0049,
+          "peak_tracemalloc_bytes": 76104,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 54.55,
+          "duplicate_selection_pct": 0.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 3,
+          "rejected_redundant": 8,
+          "scene_changes_detected": 3,
+          "selected_count": 3,
+          "selected_seqs": [
+            3,
+            6,
+            9
+          ],
+          "retained_bytes": 17381,
+          "selected_bytes": 17381,
+          "signature_ms": 3.104,
+          "push_ms": 3.8476,
+          "selection_ms": 0.0307,
+          "peak_tracemalloc_bytes": 76157,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 54.55,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "retained_bytes": 71361,
+        "selected_bytes": 22291,
+        "signature_ms": 0.0,
+        "push_ms": 0.008,
+        "selection_ms": 0.0039,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 33.33,
+        "event_retention_pct": 33.33,
+        "missed_transitions": 2,
+        "temporal_coverage_pct": 27.27,
+        "duplicate_selection_pct": 50.0
+      },
+      "optimized": {
+        "retained_frames": 3,
+        "rejected_redundant": 8,
+        "scene_changes_detected": 3,
+        "selected_count": 3,
+        "selected_seqs": [
+          3,
+          6,
+          9
+        ],
+        "retained_bytes": 17381,
+        "selected_bytes": 17381,
+        "signature_ms": 3.104,
+        "push_ms": 3.8476,
+        "selection_ms": 0.0307,
+        "peak_tracemalloc_bytes": 76157,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 54.55,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 72.73,
+        "retained_bytes_reduction_pct": 75.64,
+        "selected_bytes_reduction_pct": 22.03
+      }
+    },
+    {
+      "scenario": "4_returning_scene",
+      "description": "12 frames: Scene A (0-3) -> Scene B (4-7) -> Scene A (8-11).",
+      "incoming_frames": 12,
+      "input_payload_bytes": 102088,
+      "ground_truth_transitions": 2,
+      "ground_truth_events": 2,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 92479,
+          "selected_bytes": 38436,
+          "signature_ms": 0.0,
+          "push_ms": 0.0073,
+          "selection_ms": 0.0038,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 50.0,
+          "event_retention_pct": 50.0,
+          "missed_transitions": 1,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 75.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 4,
+          "rejected_redundant": 7,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            3,
+            4,
+            7,
+            10
+          ],
+          "retained_bytes": 31826,
+          "selected_bytes": 31826,
+          "signature_ms": 3.2252,
+          "push_ms": 4.0087,
+          "selection_ms": 0.0048,
+          "peak_tracemalloc_bytes": 77704,
+          "scene_retention_pct": 50.0,
+          "event_retention_pct": 50.0,
+          "missed_transitions": 1,
+          "temporal_coverage_pct": 63.64,
+          "duplicate_selection_pct": 50.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 2,
+          "selected_count": 4,
+          "selected_seqs": [
+            4,
+            7,
+            8,
+            11
+          ],
+          "retained_bytes": 41435,
+          "selected_bytes": 31826,
+          "signature_ms": 3.4072,
+          "push_ms": 4.2429,
+          "selection_ms": 0.0053,
+          "peak_tracemalloc_bytes": 77810,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 63.64,
+          "duplicate_selection_pct": 50.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 2,
+          "selected_count": 2,
+          "selected_seqs": [
+            4,
+            8
+          ],
+          "retained_bytes": 41435,
+          "selected_bytes": 15913,
+          "signature_ms": 3.2808,
+          "push_ms": 4.0534,
+          "selection_ms": 0.112,
+          "peak_tracemalloc_bytes": 77819,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 36.36,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "retained_bytes": 92479,
+        "selected_bytes": 38436,
+        "signature_ms": 0.0,
+        "push_ms": 0.0073,
+        "selection_ms": 0.0038,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 50.0,
+        "event_retention_pct": 50.0,
+        "missed_transitions": 1,
+        "temporal_coverage_pct": 27.27,
+        "duplicate_selection_pct": 75.0
+      },
+      "optimized": {
+        "retained_frames": 5,
+        "rejected_redundant": 6,
+        "scene_changes_detected": 2,
+        "selected_count": 2,
+        "selected_seqs": [
+          4,
+          8
+        ],
+        "retained_bytes": 41435,
+        "selected_bytes": 15913,
+        "signature_ms": 3.2808,
+        "push_ms": 4.0534,
+        "selection_ms": 0.112,
+        "peak_tracemalloc_bytes": 77819,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 36.36,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 54.55,
+        "retained_bytes_reduction_pct": 55.2,
+        "selected_bytes_reduction_pct": 58.6
+      }
+    },
+    {
+      "scenario": "5_rapid_motion",
+      "description": "10 frames with large alternating horizontal/vertical visual changes every frame.",
+      "incoming_frames": 10,
+      "input_payload_bytes": 58646,
+      "ground_truth_transitions": 9,
+      "ground_truth_events": 9,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 10,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "retained_bytes": 58646,
+          "selected_bytes": 23746,
+          "signature_ms": 0.0,
+          "push_ms": 0.0064,
+          "selection_ms": 0.0038,
+          "peak_tracemalloc_bytes": 440,
+          "scene_retention_pct": 44.44,
+          "event_retention_pct": 44.44,
+          "missed_transitions": 5,
+          "temporal_coverage_pct": 33.33,
+          "duplicate_selection_pct": 0.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 10,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "retained_bytes": 58646,
+          "selected_bytes": 23746,
+          "signature_ms": 2.5999,
+          "push_ms": 3.3687,
+          "selection_ms": 0.0062,
+          "peak_tracemalloc_bytes": 82995,
+          "scene_retention_pct": 44.44,
+          "event_retention_pct": 44.44,
+          "missed_transitions": 5,
+          "temporal_coverage_pct": 33.33,
+          "duplicate_selection_pct": 0.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 10,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 9,
+          "selected_count": 4,
+          "selected_seqs": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "retained_bytes": 58646,
+          "selected_bytes": 23746,
+          "signature_ms": 2.4104,
+          "push_ms": 2.861,
+          "selection_ms": 0.006,
+          "peak_tracemalloc_bytes": 82337,
+          "scene_retention_pct": 44.44,
+          "event_retention_pct": 44.44,
+          "missed_transitions": 5,
+          "temporal_coverage_pct": 33.33,
+          "duplicate_selection_pct": 0.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 10,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 9,
+          "selected_count": 4,
+          "selected_seqs": [
+            1,
+            5,
+            7,
+            9
+          ],
+          "retained_bytes": 58646,
+          "selected_bytes": 22186,
+          "signature_ms": 2.5115,
+          "push_ms": 2.9657,
+          "selection_ms": 0.1341,
+          "peak_tracemalloc_bytes": 82748,
+          "scene_retention_pct": 44.44,
+          "event_retention_pct": 44.44,
+          "missed_transitions": 5,
+          "temporal_coverage_pct": 88.89,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 10,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          6,
+          7,
+          8,
+          9
+        ],
+        "retained_bytes": 58646,
+        "selected_bytes": 23746,
+        "signature_ms": 0.0,
+        "push_ms": 0.0064,
+        "selection_ms": 0.0038,
+        "peak_tracemalloc_bytes": 440,
+        "scene_retention_pct": 44.44,
+        "event_retention_pct": 44.44,
+        "missed_transitions": 5,
+        "temporal_coverage_pct": 33.33,
+        "duplicate_selection_pct": 0.0
+      },
+      "optimized": {
+        "retained_frames": 10,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 9,
+        "selected_count": 4,
+        "selected_seqs": [
+          1,
+          5,
+          7,
+          9
+        ],
+        "retained_bytes": 58646,
+        "selected_bytes": 22186,
+        "signature_ms": 2.5115,
+        "push_ms": 2.9657,
+        "selection_ms": 0.1341,
+        "peak_tracemalloc_bytes": 82748,
+        "scene_retention_pct": 44.44,
+        "event_retention_pct": 44.44,
+        "missed_transitions": 5,
+        "temporal_coverage_pct": 88.89,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 0.0,
+        "retained_bytes_reduction_pct": 0.0,
+        "selected_bytes_reduction_pct": 6.57
+      }
+    },
+    {
+      "scenario": "6_noisy_low_light",
+      "description": "12 low-light frames (mean=25) with Gaussian noise (sigma=4) and a flash at seq 8.",
+      "incoming_frames": 12,
+      "input_payload_bytes": 292662,
+      "ground_truth_transitions": 2,
+      "ground_truth_events": 1,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 268231,
+          "selected_bytes": 97513,
+          "signature_ms": 0.0,
+          "push_ms": 0.0097,
+          "selection_ms": 0.0047,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 0.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 268231,
+          "selected_bytes": 97513,
+          "signature_ms": 5.694,
+          "push_ms": 6.4029,
+          "selection_ms": 0.0081,
+          "peak_tracemalloc_bytes": 85203,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 0.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 2,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 268231,
+          "selected_bytes": 97513,
+          "signature_ms": 5.536,
+          "push_ms": 6.203,
+          "selection_ms": 0.0076,
+          "peak_tracemalloc_bytes": 85747,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 0.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 2,
+          "selected_count": 4,
+          "selected_seqs": [
+            1,
+            5,
+            8,
+            9
+          ],
+          "retained_bytes": 268231,
+          "selected_bytes": 97596,
+          "signature_ms": 5.7152,
+          "push_ms": 6.3822,
+          "selection_ms": 1.3348,
+          "peak_tracemalloc_bytes": 85357,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 72.73,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "retained_bytes": 268231,
+        "selected_bytes": 97513,
+        "signature_ms": 0.0,
+        "push_ms": 0.0097,
+        "selection_ms": 0.0047,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 27.27,
+        "duplicate_selection_pct": 0.0
+      },
+      "optimized": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 2,
+        "selected_count": 4,
+        "selected_seqs": [
+          1,
+          5,
+          8,
+          9
+        ],
+        "retained_bytes": 268231,
+        "selected_bytes": 97596,
+        "signature_ms": 5.7152,
+        "push_ms": 6.3822,
+        "selection_ms": 1.3348,
+        "peak_tracemalloc_bytes": 85357,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 72.73,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 0.0,
+        "retained_bytes_reduction_pct": 0.0,
+        "selected_bytes_reduction_pct": -0.09
+      }
+    },
+    {
+      "scenario": "7_mixed_jpeg_webp",
+      "description": "12 alternating JPEG/WebP frames across 3 scenes (transitions at seq 4, 8).",
+      "incoming_frames": 12,
+      "input_payload_bytes": 50058,
+      "ground_truth_transitions": 2,
+      "ground_truth_events": 2,
+      "ablation": {
+        "1_fifo_only": {
+          "retained_frames": 11,
+          "rejected_redundant": 0,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "retained_bytes": 40449,
+          "selected_bytes": 12724,
+          "signature_ms": 0.0,
+          "push_ms": 0.0086,
+          "selection_ms": 0.0043,
+          "peak_tracemalloc_bytes": 472,
+          "scene_retention_pct": 50.0,
+          "event_retention_pct": 50.0,
+          "missed_transitions": 1,
+          "temporal_coverage_pct": 27.27,
+          "duplicate_selection_pct": 75.0
+        },
+        "2_fifo_dedup": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 0,
+          "selected_count": 4,
+          "selected_seqs": [
+            4,
+            5,
+            8,
+            11
+          ],
+          "retained_bytes": 15420,
+          "selected_bytes": 13996,
+          "signature_ms": 10.7158,
+          "push_ms": 11.6873,
+          "selection_ms": 0.0053,
+          "peak_tracemalloc_bytes": 1374645,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 63.64,
+          "duplicate_selection_pct": 25.0
+        },
+        "3_dedup_scene": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 2,
+          "selected_count": 4,
+          "selected_seqs": [
+            4,
+            5,
+            8,
+            11
+          ],
+          "retained_bytes": 15420,
+          "selected_bytes": 13996,
+          "signature_ms": 10.1306,
+          "push_ms": 10.9994,
+          "selection_ms": 0.0053,
+          "peak_tracemalloc_bytes": 1374382,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 63.64,
+          "duplicate_selection_pct": 25.0
+        },
+        "4_full_optimized": {
+          "retained_frames": 5,
+          "rejected_redundant": 6,
+          "scene_changes_detected": 2,
+          "selected_count": 4,
+          "selected_seqs": [
+            3,
+            4,
+            5,
+            8
+          ],
+          "retained_bytes": 15420,
+          "selected_bytes": 14528,
+          "signature_ms": 9.4727,
+          "push_ms": 10.2637,
+          "selection_ms": 0.3185,
+          "peak_tracemalloc_bytes": 1374245,
+          "scene_retention_pct": 100.0,
+          "event_retention_pct": 100.0,
+          "missed_transitions": 0,
+          "temporal_coverage_pct": 45.45,
+          "duplicate_selection_pct": 0.0
+        }
+      },
+      "baseline": {
+        "retained_frames": 11,
+        "rejected_redundant": 0,
+        "scene_changes_detected": 0,
+        "selected_count": 4,
+        "selected_seqs": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "retained_bytes": 40449,
+        "selected_bytes": 12724,
+        "signature_ms": 0.0,
+        "push_ms": 0.0086,
+        "selection_ms": 0.0043,
+        "peak_tracemalloc_bytes": 472,
+        "scene_retention_pct": 50.0,
+        "event_retention_pct": 50.0,
+        "missed_transitions": 1,
+        "temporal_coverage_pct": 27.27,
+        "duplicate_selection_pct": 75.0
+      },
+      "optimized": {
+        "retained_frames": 5,
+        "rejected_redundant": 6,
+        "scene_changes_detected": 2,
+        "selected_count": 4,
+        "selected_seqs": [
+          3,
+          4,
+          5,
+          8
+        ],
+        "retained_bytes": 15420,
+        "selected_bytes": 14528,
+        "signature_ms": 9.4727,
+        "push_ms": 10.2637,
+        "selection_ms": 0.3185,
+        "peak_tracemalloc_bytes": 1374245,
+        "scene_retention_pct": 100.0,
+        "event_retention_pct": 100.0,
+        "missed_transitions": 0,
+        "temporal_coverage_pct": 45.45,
+        "duplicate_selection_pct": 0.0
+      },
+      "comparison": {
+        "retained_frame_reduction_pct": 54.55,
+        "retained_bytes_reduction_pct": 61.88,
+        "selected_bytes_reduction_pct": -14.18
+      }
+    }
+  ]
+}

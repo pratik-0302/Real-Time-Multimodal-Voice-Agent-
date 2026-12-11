@@ -701,9 +701,24 @@ async def video_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4004, reason="Session not found")
         return
 
-    await websocket.accept()
+    conn_owner = object()
+    if not session.try_claim_video_ws(conn_owner):
+        await websocket.close(
+            code=4009, reason="Video WebSocket already active for session"
+        )
+        return
+
+    close_watcher: asyncio.Task[None] | None = None
     try:
-        while True:
+        await websocket.accept()
+
+        async def _close_on_session_delete() -> None:
+            await session.wait_closed()
+            with suppress(Exception):
+                await websocket.close(code=1000, reason="Session deleted")
+
+        close_watcher = asyncio.create_task(_close_on_session_delete())
+        while not session.closed_event.is_set():
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
@@ -743,10 +758,12 @@ async def video_websocket(websocket: WebSocket, session_id: str) -> None:
                     continue
 
                 session.metrics.video_frames_received += 1
-                dropped = session.video_buffer.push(frame)
-                if dropped:
-                    session.metrics.video_frames_dropped = (
-                        session.video_buffer.dropped_count
-                    )
+                session.ingest_video_frame(frame)
     except WebSocketDisconnect:
         pass
+    finally:
+        if close_watcher is not None:
+            close_watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await close_watcher
+        session.release_video_ws(conn_owner)

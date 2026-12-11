@@ -12,6 +12,7 @@ All third-party libraries used in Phase 1 use permissive open-source licenses co
 | `websockets` | BSD-3-Clause | WebSocket protocol support |
 | `pytest` | MIT | Automated testing |
 | `httpx` | BSD-3-Clause | FastAPI `TestClient` / HTTP testing |
+| `pillow` | MIT-CMU | JPEG/WebP image decoding for Phase 2 frame signatures |
 
 ## Frontend (`frontend/package.json`)
 | Package | License | Purpose |

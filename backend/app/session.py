@@ -13,13 +13,20 @@ from app.audio.state_machine import SpeechStateMachine, VADConfig
 from app.audio.vad import EnergyVAD, SileroOnnxVAD, VADEngine
 from app.monitoring.metrics import SessionMetrics
 from app.playback.playback_state import PlaybackStateManager
-from app.video.frame_buffer import VideoFrameBuffer, VideoSequenceValidator
+from app.video.frame_buffer import (
+    FrameSelectionResult,
+    VideoFrame,
+    VideoFrameBuffer,
+    VideoPushOutcome,
+    VideoSequenceValidator,
+    VisualBufferConfig,
+)
 
 DEFAULT_AUDIO_QUEUE_MAXSIZE = 64
 DEFAULT_UTTERANCE_QUEUE_MAXSIZE = 16
 MAX_UTTERANCE_SPILL = 4
 DEFAULT_UTTERANCE_HISTORY_MAXLEN = 32
-DEFAULT_VIDEO_BUFFER_CAPACITY = 10
+DEFAULT_VIDEO_BUFFER_CAPACITY = 12
 VADMode = Literal["silero", "energy"]
 
 
@@ -246,11 +253,53 @@ class SessionState:
         default_factory=lambda: asyncio.Queue(maxsize=DEFAULT_AUDIO_QUEUE_MAXSIZE)
     )
     audio_ws_active: bool = False
+    video_ws_active: bool = False
+    _video_ws_owner: object | None = field(default=None, repr=False)
     audio_consumer_task: asyncio.Task[None] | None = None
     audio_stream_incomplete: bool = False
     backpressure_failed: bool = False
     failure_reason: str | None = None
     closed_event: asyncio.Event = field(default_factory=asyncio.Event)
+    _close_waiters: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = field(
+        default_factory=list, repr=False
+    )
+
+    def try_claim_video_ws(self, owner: object) -> bool:
+        """Atomically check and claim video WebSocket ownership without awaiting."""
+        if self.video_ws_active:
+            return False
+        self.video_ws_active = True
+        self._video_ws_owner = owner
+        return True
+
+    def release_video_ws(self, owner: object) -> None:
+        """Release video WebSocket ownership only if the caller owns the slot."""
+        if self._video_ws_owner is owner:
+            self.video_ws_active = False
+            self._video_ws_owner = None
+
+    def mark_closed(self) -> None:
+        """Signal all active connection watchers that the session has been deleted."""
+        self.closed_event.set()
+        for loop, ev in list(self._close_waiters):
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(ev.set)
+
+    async def wait_closed(self) -> None:
+        """Await session closure safely on the caller's running event loop."""
+        if self.closed_event.is_set():
+            return
+        loop = asyncio.get_running_loop()
+        ev = asyncio.Event()
+        entry = (loop, ev)
+        self._close_waiters.append(entry)
+        try:
+            if self.closed_event.is_set():
+                return
+            await ev.wait()
+        finally:
+            if entry in self._close_waiters:
+                self._close_waiters.remove(entry)
 
     async def consume_utterance(self) -> CompletedUtterance:
         """Downstream inference consumer interface: awaits next utterance and updates depth."""
@@ -270,6 +319,47 @@ class SessionState:
         self.utterance_buffer._drain_spill_into_queue(self.metrics)
         self.metrics.update_utterance_queue_depth(self.utterance_buffer.queue.qsize())
         return utterance
+
+    def select_visual_context(
+        self,
+        start_timestamp_us: int,
+        end_timestamp_us: int,
+        max_frames: int = 4,
+        pre_context_us: int = 1_000_000,
+    ) -> FrameSelectionResult:
+        """Select utterance-aligned keyframes and record selection metrics."""
+        result = self.video_buffer.select_frames(
+            start_timestamp_us=start_timestamp_us,
+            end_timestamp_us=end_timestamp_us,
+            max_frames=max_frames,
+            pre_context_us=pre_context_us,
+        )
+        self.metrics.record_video_selection(
+            candidates=result.total_candidates,
+            selected=result.selected_count,
+            duration_ns=result.selection_ns,
+        )
+        return result
+
+    def ingest_video_frame(self, frame: VideoFrame) -> VideoPushOutcome:
+        """Push a validated frame into the visual buffer and accumulate session metrics."""
+        self.video_buffer.push(frame)
+        outcome = self.video_buffer.last_outcome
+        self.metrics.record_video_signature_ns(outcome.signature_ns)
+        self.metrics.video_frames_retained = len(self.video_buffer)
+        self.metrics.video_buffer_memory_bytes = self.video_buffer.retained_bytes
+        self.metrics.video_stale_frames_evicted += outcome.stale_evicted
+        self.metrics.video_capacity_evictions += outcome.capacity_evicted
+        self.metrics.video_memory_cap_evictions += outcome.memory_cap_evicted
+        self.metrics.video_frames_dropped = (
+            self.metrics.video_stale_frames_evicted
+            + self.metrics.video_capacity_evictions
+            + self.metrics.video_memory_cap_evictions
+        )
+        self.metrics.video_redundant_frames_rejected += outcome.redundant_rejected
+        self.metrics.video_scene_changes_detected += outcome.scene_change_detected
+        self.metrics.video_invalid_frames_rejected += outcome.invalid_rejected
+        return outcome
 
     def drain_audio_queue(self) -> int:
         drained = 0
@@ -297,6 +387,8 @@ class SessionState:
         self.playback.reset()
         self.video_buffer.clear()
         self.video_sequence_validator.reset()
+        self.metrics.video_frames_retained = 0
+        self.metrics.video_buffer_memory_bytes = 0
 
     def to_status_dict(self) -> dict[str, object]:
         return {
@@ -308,6 +400,7 @@ class SessionState:
             "is_ai_playing": self.playback.is_playing,
             "active_turn_id": self.playback.active_turn_id,
             "audio_ws_active": self.audio_ws_active,
+            "video_ws_active": self.video_ws_active,
             "audio_stream_incomplete": self.audio_stream_incomplete,
             "backpressure_failed": self.backpressure_failed,
             "failure_reason": self.failure_reason,
@@ -371,7 +464,7 @@ class SessionManager:
         session = self._sessions.pop(session_id, None)
         if session is None:
             return False
-        session.closed_event.set()
+        session.mark_closed()
         if session.audio_consumer_task and not session.audio_consumer_task.done():
             session.audio_consumer_task.cancel()
         session.reset()

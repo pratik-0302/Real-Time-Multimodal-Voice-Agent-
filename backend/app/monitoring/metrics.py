@@ -52,18 +52,49 @@ class SessionMetrics:
     consumer_error_count: int = 0
     unexpected_consumer_exit_count: int = 0
     video_frames_received: int = 0
+    video_frames_retained: int = 0
+    video_buffer_memory_bytes: int = 0
     video_frames_dropped: int = 0
+    video_redundant_frames_rejected: int = 0
+    video_stale_frames_evicted: int = 0
+    video_capacity_evictions: int = 0
+    video_memory_cap_evictions: int = 0
+    video_scene_changes_detected: int = 0
+    video_invalid_frames_rejected: int = 0
     video_sequence_gaps: int = 0
     video_non_monotonic_timestamps: int = 0
+    video_selection_calls: int = 0
+    video_selection_candidates_total: int = 0
+    video_frames_selected: int = 0
+    video_empty_selections: int = 0
     speech_start_count: int = 0
     speech_end_count: int = 0
     short_utterances_rejected: int = 0
     barge_in_count: int = 0
     vad_inference_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     audio_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    video_signature_extraction_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    video_selection_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
 
     def record_vad_ns(self, duration_ns: int) -> None:
         self.vad_inference_ns.append(duration_ns)
+
+    def record_video_signature_ns(self, duration_ns: int) -> None:
+        if duration_ns > 0:
+            self.video_signature_extraction_ns.append(duration_ns)
+
+    def record_video_selection(
+        self, candidates: int, selected: int, duration_ns: int
+    ) -> None:
+        self.video_selection_calls += 1
+        self.video_selection_candidates_total += candidates
+        self.video_frames_selected += selected
+        if selected == 0:
+            self.video_empty_selections += 1
+        if duration_ns >= 0:
+            self.video_selection_ns.append(duration_ns)
 
     def record_queue_wait_ns(self, duration_ns: int) -> None:
         self.audio_queue_wait_ns.append(duration_ns)
@@ -99,13 +130,29 @@ class SessionMetrics:
             "consumer_error_count": self.consumer_error_count,
             "unexpected_consumer_exit_count": self.unexpected_consumer_exit_count,
             "video_frames_received": self.video_frames_received,
+            "video_frames_retained": self.video_frames_retained,
+            "video_buffer_memory_bytes": self.video_buffer_memory_bytes,
             "video_frames_dropped": self.video_frames_dropped,
+            "video_redundant_frames_rejected": self.video_redundant_frames_rejected,
+            "video_stale_frames_evicted": self.video_stale_frames_evicted,
+            "video_capacity_evictions": self.video_capacity_evictions,
+            "video_memory_cap_evictions": self.video_memory_cap_evictions,
+            "video_scene_changes_detected": self.video_scene_changes_detected,
+            "video_invalid_frames_rejected": self.video_invalid_frames_rejected,
             "video_sequence_gaps": self.video_sequence_gaps,
             "video_non_monotonic_timestamps": self.video_non_monotonic_timestamps,
+            "video_selection_calls": self.video_selection_calls,
+            "video_selection_candidates_total": self.video_selection_candidates_total,
+            "video_frames_selected": self.video_frames_selected,
+            "video_empty_selections": self.video_empty_selections,
             "speech_start_count": self.speech_start_count,
             "speech_end_count": self.speech_end_count,
             "short_utterances_rejected": self.short_utterances_rejected,
             "barge_in_count": self.barge_in_count,
             "vad_inference": summarize_ns_to_ms(list(self.vad_inference_ns)),
             "audio_queue_wait": summarize_ns_to_ms(list(self.audio_queue_wait_ns)),
+            "video_signature_extraction": summarize_ns_to_ms(
+                list(self.video_signature_extraction_ns)
+            ),
+            "video_selection": summarize_ns_to_ms(list(self.video_selection_ns)),
         }

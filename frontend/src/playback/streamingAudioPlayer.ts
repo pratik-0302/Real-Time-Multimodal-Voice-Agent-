@@ -158,8 +158,14 @@ export function decodePcmToChannelArrays(
   return out;
 }
 
+export interface StreamingAudioPlayerOptions {
+  nowMs?: () => number;
+  audioContext?: AudioContext | null;
+}
+
 export class StreamingAudioPlayer {
   private readonly playback: PlaybackStateController;
+  private readonly nowMs: () => number;
   private audioCtx: AudioContext | null = null;
   private activeTurnId: string | null = null;
   private activeTurnSeq: number | null = null;
@@ -167,23 +173,48 @@ export class StreamingAudioPlayer {
   private expectedChunkSeq = 0;
   private finalReceived = false;
   private nextPlayTime = 0;
+  private scheduledEndPerfMs = 0;
+  private turnGeneration = 0;
+  private completionTimer: ReturnType<typeof setTimeout> | null = null;
   private latency: BrowserTurnLatencyMetrics | null = null;
 
-  constructor(playback: PlaybackStateController) {
+  constructor(playback: PlaybackStateController, options: StreamingAudioPlayerOptions = {}) {
     this.playback = playback;
+    this.nowMs = options.nowMs ?? (() => performance.now());
+    if (options.audioContext !== undefined) {
+      this.audioCtx = options.audioContext;
+    }
   }
 
   get currentLatencyMetrics(): BrowserTurnLatencyMetrics | null {
     return this.latency ? { ...this.latency } : null;
   }
 
+  private clearCompletionTimer(): void {
+    if (this.completionTimer !== null) {
+      clearTimeout(this.completionTimer);
+      this.completionTimer = null;
+    }
+  }
+
+  private finalizePlayback(turnId: string, generation: number): void {
+    if (generation !== this.turnGeneration || this.activeTurnId !== turnId) {
+      return;
+    }
+    this.clearCompletionTimer();
+    this.playback.markEnded(turnId);
+  }
+
   startTurn(turnId: string, turnSeq: number, requestId: string): void {
+    this.clearCompletionTimer();
+    this.turnGeneration += 1;
     this.activeTurnId = turnId;
     this.activeTurnSeq = turnSeq;
     this.activeRequestId = requestId;
     this.expectedChunkSeq = 0;
     this.finalReceived = false;
     this.nextPlayTime = this.audioCtx ? this.audioCtx.currentTime : 0;
+    this.scheduledEndPerfMs = this.nowMs();
     this.latency = {
       turnId,
       requestId,
@@ -227,15 +258,28 @@ export class StreamingAudioPlayer {
       };
     }
 
-    const nowMs = performance.now();
+    const now = this.nowMs();
     if (this.latency && this.latency.firstAudioReceivedMs === null && !frame.isFinal) {
-      this.latency.firstAudioReceivedMs = nowMs;
+      this.latency.firstAudioReceivedMs = now;
     }
 
     this.expectedChunkSeq += 1;
     if (frame.isFinal) {
       this.finalReceived = true;
-      this.playback.markEnded(this.activeTurnId);
+      const turnId = this.activeTurnId;
+      const gen = this.turnGeneration;
+      const remainingMs = this.audioCtx
+        ? Math.max(0, (this.nextPlayTime - this.audioCtx.currentTime) * 1000)
+        : Math.max(0, this.scheduledEndPerfMs - now);
+
+      if (remainingMs <= 0) {
+        this.finalizePlayback(turnId, gen);
+      } else {
+        this.clearCompletionTimer();
+        this.completionTimer = setTimeout(() => {
+          this.finalizePlayback(turnId, gen);
+        }, remainingMs);
+      }
       return { accepted: true };
     }
 
@@ -246,6 +290,8 @@ export class StreamingAudioPlayer {
       frame.encoding
     );
     const frameCount = channelArrays[0]?.length ?? 0;
+    const chunkDurationMs = frameCount > 0 ? (frameCount / frame.sampleRate) * 1000 : 0;
+
     if (frameCount > 0 && this.audioCtx) {
       const audioBuffer = this.audioCtx.createBuffer(
         frame.channels,
@@ -262,9 +308,11 @@ export class StreamingAudioPlayer {
         const startAt = Math.max(this.audioCtx.currentTime, this.nextPlayTime);
         source.start(startAt);
         this.nextPlayTime = startAt + audioBuffer.duration;
+        this.scheduledEndPerfMs = Math.max(now, this.scheduledEndPerfMs) + chunkDurationMs;
         this.recordScheduledTiming();
       }
     } else if (frameCount > 0) {
+      this.scheduledEndPerfMs = Math.max(now, this.scheduledEndPerfMs) + chunkDurationMs;
       this.recordScheduledTiming();
     }
 
@@ -275,7 +323,7 @@ export class StreamingAudioPlayer {
     if (!this.latency || this.latency.firstAudioScheduledMs !== null) {
       return;
     }
-    const scheduledMs = performance.now();
+    const scheduledMs = this.nowMs();
     this.latency.firstAudioScheduledMs = scheduledMs;
     if (this.audioCtx && typeof (this.audioCtx as unknown as { outputLatency?: number }).outputLatency === "number") {
       const outLat = (this.audioCtx as unknown as { outputLatency: number }).outputLatency * 1000;
@@ -291,6 +339,8 @@ export class StreamingAudioPlayer {
   }
 
   cancelTurn(turnId?: string): void {
+    this.clearCompletionTimer();
+    this.turnGeneration += 1;
     this.playback.stopAndFlush(turnId);
     if (!turnId || turnId === this.activeTurnId) {
       this.activeTurnId = null;

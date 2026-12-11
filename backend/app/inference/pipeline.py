@@ -24,6 +24,84 @@ from app.inference.vlm import (
 from app.session import CompletedUtterance, SessionState
 
 
+async def put_queue_item_cancellable(
+    queue: asyncio.Queue[str | None],
+    item: str | None,
+    cancel_event: asyncio.Event,
+    exit_event: asyncio.Event | None = None,
+) -> bool:
+    """Put an item into a bounded queue with cancellation-safe helper cleanup."""
+    if cancel_event.is_set() or (exit_event is not None and exit_event.is_set()):
+        return False
+    try:
+        queue.put_nowait(item)
+        return True
+    except asyncio.QueueFull:
+        pass
+
+    put_task = asyncio.create_task(queue.put(item))
+    cancel_task = asyncio.create_task(cancel_event.wait())
+    helpers: list[asyncio.Task[object]] = [put_task, cancel_task]
+    if exit_event is not None:
+        helpers.append(asyncio.create_task(exit_event.wait()))
+
+    try:
+        await asyncio.wait(helpers, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in helpers:
+            if not task.done():
+                task.cancel()
+        for task in helpers:
+            with suppress(asyncio.CancelledError):
+                await task
+
+    if put_task.done() and not put_task.cancelled():
+        exc = put_task.exception()
+        if exc is not None:
+            raise exc
+        return True
+    return False
+
+
+async def get_queue_item_cancellable(
+    queue: asyncio.Queue[str | None],
+    cancel_event: asyncio.Event,
+) -> tuple[bool, str | None]:
+    """Get an item from a queue with cancellation-safe cleanup and task_done() accounting."""
+    if cancel_event.is_set():
+        return False, None
+    try:
+        return True, queue.get_nowait()
+    except asyncio.QueueEmpty:
+        pass
+
+    get_task = asyncio.create_task(queue.get())
+    cancel_task = asyncio.create_task(cancel_event.wait())
+    helpers: tuple[asyncio.Task[object], asyncio.Task[object]] = (get_task, cancel_task)
+
+    try:
+        await asyncio.wait(helpers, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in helpers:
+            if not task.done():
+                task.cancel()
+        for task in helpers:
+            with suppress(asyncio.CancelledError):
+                await task
+
+    if get_task.done() and not get_task.cancelled():
+        exc = get_task.exception()
+        if exc is not None:
+            raise exc
+        item = get_task.result()
+        if cancel_event.is_set():
+            # Item was already popped before cancellation took effect; keep task_done() balanced.
+            queue.task_done()
+            return False, None
+        return True, item
+    return False, None
+
+
 class SentenceClauseChunker:
     """Accumulates streamed VLM text deltas and emits TTS-ready clauses early."""
 
@@ -289,7 +367,17 @@ class SessionInferenceCoordinator:
             text_queue: asyncio.Queue[str | None] = asyncio.Queue(
                 maxsize=self._text_queue_maxsize
             )
+            tts_done_event = asyncio.Event()
             chunker = SentenceClauseChunker()
+
+            async def _put_text_item(item: str | None) -> bool:
+                """Put item into bounded text_queue without deadlocking on cancel or TTS exit."""
+                return await put_queue_item_cancellable(
+                    text_queue,
+                    item,
+                    turn.cancel_event,
+                    exit_event=tts_done_event,
+                )
 
             async def _vlm_producer() -> None:
                 vlm_start_ns = time.perf_counter_ns()
@@ -322,9 +410,8 @@ class SessionInferenceCoordinator:
                                 }
                             )
                             for segment in chunker.push(chunk.delta):
-                                if turn.cancel_event.is_set():
+                                if not await _put_text_item(segment):
                                     return
-                                await text_queue.put(segment)
                         if chunk.is_final:
                             final_usage = chunk.usage
                             finish_reason = chunk.finish_reason
@@ -334,7 +421,8 @@ class SessionInferenceCoordinator:
 
                     rem = chunker.flush()
                     if rem:
-                        await text_queue.put(rem)
+                        if not await _put_text_item(rem):
+                            return
 
                     usage_dict = (
                         {
@@ -359,12 +447,16 @@ class SessionInferenceCoordinator:
                         }
                     )
                 finally:
-                    with suppress(asyncio.QueueFull):
-                        text_queue.put_nowait(None)
+                    # Guarantee termination sentinel delivery without silently dropping on full queue.
+                    await _put_text_item(None)
 
             async def _text_iter() -> AsyncIterator[str]:
                 while not turn.cancel_event.is_set():
-                    seg = await text_queue.get()
+                    ok, seg = await get_queue_item_cancellable(
+                        text_queue, turn.cancel_event
+                    )
+                    if not ok:
+                        return
                     text_queue.task_done()
                     if seg is None:
                         return
@@ -384,80 +476,83 @@ class SessionInferenceCoordinator:
                     cancel_event=turn.cancel_event,
                 )
 
-                async for chunk in self._tts.stream_audio(tts_req):
-                    if turn.cancel_event.is_set():
-                        return
-                    validate_tts_chunk(
-                        chunk,
-                        expected_seq=expected_seq,
-                        max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
-                    )
-                    expected_seq += 1
+                try:
+                    async for chunk in self._tts.stream_audio(tts_req):
+                        if turn.cancel_event.is_set():
+                            return
+                        validate_tts_chunk(
+                            chunk,
+                            expected_seq=expected_seq,
+                            max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+                        )
+                        expected_seq += 1
 
-                    if not tts_started_emitted:
-                        tts_started_emitted = True
-                        self._session.metrics.tts_ttfb_ns.append(
-                            time.perf_counter_ns() - tts_start_ns
-                        )
-                        self._dispatch_json(
-                            {
-                                "type": "tts_started",
-                                "session_id": sid,
-                                "turn_id": turn.turn_id,
-                                "turn_seq": turn.turn_seq,
-                                "request_id": turn.request_id,
-                                "encoding": chunk.encoding,
-                                "sample_rate": chunk.sample_rate,
-                                "channels": chunk.channels,
-                                "server_ns": chunk.server_ns,
-                            }
-                        )
+                        if not tts_started_emitted:
+                            tts_started_emitted = True
+                            self._session.metrics.tts_ttfb_ns.append(
+                                time.perf_counter_ns() - tts_start_ns
+                            )
+                            self._dispatch_json(
+                                {
+                                    "type": "tts_started",
+                                    "session_id": sid,
+                                    "turn_id": turn.turn_id,
+                                    "turn_seq": turn.turn_seq,
+                                    "request_id": turn.request_id,
+                                    "encoding": chunk.encoding,
+                                    "sample_rate": chunk.sample_rate,
+                                    "channels": chunk.channels,
+                                    "server_ns": chunk.server_ns,
+                                }
+                            )
 
-                    frame = BinaryAudioFrame(
-                        turn_seq=turn.turn_seq,
-                        request_id=turn.request_uuid,
-                        chunk_seq=chunk.seq,
-                        timestamp_us=chunk.timestamp_us,
-                        sample_rate=chunk.sample_rate,
-                        channels=chunk.channels,
-                        encoding=chunk.encoding,
-                        is_final=chunk.is_final,
-                        payload=chunk.audio,
-                    )
-                    raw_bytes = serialize_tts_audio_frame(
-                        frame,
-                        max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
-                    )
-                    dur_ms = (
-                        0.0
-                        if chunk.is_final
-                        else estimate_chunk_duration_ms(
-                            len(chunk.audio),
-                            chunk.sample_rate,
-                            chunk.channels,
-                            chunk.encoding,
+                        frame = BinaryAudioFrame(
+                            turn_seq=turn.turn_seq,
+                            request_id=turn.request_uuid,
+                            chunk_seq=chunk.seq,
+                            timestamp_us=chunk.timestamp_us,
+                            sample_rate=chunk.sample_rate,
+                            channels=chunk.channels,
+                            encoding=chunk.encoding,
+                            is_final=chunk.is_final,
+                            payload=chunk.audio,
                         )
-                    )
-                    q_item = QueuedBinaryAudio(
-                        turn_id=turn.turn_id,
-                        turn_seq=turn.turn_seq,
-                        request_id=turn.request_id,
-                        chunk_seq=chunk.seq,
-                        is_final=chunk.is_final,
-                        raw_bytes=raw_bytes,
-                        duration_ms=dur_ms,
-                    )
-                    enqueued = await self._enqueue_binary_audio(  # type: ignore[misc]
-                        q_item,
-                        turn.cancel_event,
-                        self._limits.audio_backpressure_timeout_s,
-                    )
-                    if not enqueued:
-                        if not turn.cancel_event.is_set():
-                            self.cancel_active_turn(reason="audio_queue_saturated")
-                        return
-                    if not chunk.is_final:
-                        total_audio_chunks += 1
+                        raw_bytes = serialize_tts_audio_frame(
+                            frame,
+                            max_payload_bytes=self._limits.max_tts_binary_payload_bytes,
+                        )
+                        dur_ms = (
+                            0.0
+                            if chunk.is_final
+                            else estimate_chunk_duration_ms(
+                                len(chunk.audio),
+                                chunk.sample_rate,
+                                chunk.channels,
+                                chunk.encoding,
+                            )
+                        )
+                        q_item = QueuedBinaryAudio(
+                            turn_id=turn.turn_id,
+                            turn_seq=turn.turn_seq,
+                            request_id=turn.request_id,
+                            chunk_seq=chunk.seq,
+                            is_final=chunk.is_final,
+                            raw_bytes=raw_bytes,
+                            duration_ms=dur_ms,
+                        )
+                        enqueued = await self._enqueue_binary_audio(  # type: ignore[misc]
+                            q_item,
+                            turn.cancel_event,
+                            self._limits.audio_backpressure_timeout_s,
+                        )
+                        if not enqueued:
+                            if not turn.cancel_event.is_set():
+                                self.cancel_active_turn(reason="audio_queue_saturated")
+                            return
+                        if not chunk.is_final:
+                            total_audio_chunks += 1
+                finally:
+                    tts_done_event.set()
 
                 if not turn.cancel_event.is_set():
                     self._dispatch_json(

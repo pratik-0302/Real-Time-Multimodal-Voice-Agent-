@@ -273,3 +273,178 @@ test("StreamingAudioPlayer enforces chunk sequence, stale turn rejection, final 
   );
   assert.equal(resAfterCancel.accepted, false);
 });
+
+test("StreamingAudioPlayer defers markEnded until scheduled audio completes and isolates turns", async () => {
+  const ctrl = new PlaybackStateController();
+  let stoppedCount = 0;
+  let fakeNow = 1000;
+  let fakeCtxTime = 0;
+
+  const fakeAudioCtx = {
+    get currentTime() {
+      return fakeCtxTime;
+    },
+    baseLatency: 0.01,
+    destination: {},
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      return {
+        duration: length / sampleRate,
+        copyToChannel() {},
+      };
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {},
+        start() {},
+        stop() {
+          stoppedCount += 1;
+        },
+        disconnect() {},
+        onended: null,
+      };
+    },
+    async close() {},
+  } as unknown as AudioContext;
+
+  const player = new StreamingAudioPlayer(ctrl, {
+    nowMs: () => fakeNow,
+    audioContext: fakeAudioCtx,
+  });
+
+  const reqId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+  // 1. Final marker arrives while 60 ms of audio is still scheduled
+  //    24000 Hz * 0.06s = 1440 samples = 2880 bytes PCM16
+  const payload60ms = new Uint8Array(2880);
+  player.startTurn("turn_001", 1, reqId);
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 1, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload60ms })
+  );
+  assert.equal(ctrl.isPlaying, true);
+
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({
+      turnSeq: 1,
+      chunkSeq: 1,
+      isFinal: true,
+      payloadBytes: new Uint8Array(0),
+    })
+  );
+  // Still playing right after isFinal arrives!
+  assert.equal(ctrl.isPlaying, true);
+
+  // After scheduled 60 ms elapses, playback completes normally
+  await new Promise((r) => setTimeout(r, 85));
+  assert.equal(ctrl.isPlaying, false);
+
+  // 2. Cancellation before scheduled playback completes stops immediately and prevents delayed completion on turn_003
+  player.startTurn("turn_002", 2, reqId);
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload60ms })
+  );
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({
+      turnSeq: 2,
+      chunkSeq: 1,
+      isFinal: true,
+      payloadBytes: new Uint8Array(0),
+    })
+  );
+  assert.equal(ctrl.isPlaying, true);
+  player.cancelTurn("turn_002");
+  assert.equal(ctrl.isPlaying, false);
+  assert.equal(stoppedCount, 1);
+
+  // Start turn_003 while turn_002's old scheduled window would have elapsed; turn_003 stays playing
+  player.startTurn("turn_003", 3, reqId);
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 3, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload60ms })
+  );
+  await new Promise((r) => setTimeout(r, 85));
+  assert.equal(ctrl.isPlaying, true);
+  assert.equal(ctrl.currentTurnId, "turn_003");
+  await player.close();
+});
+
+test("StreamingAudioPlayer handles empty final marker, already-elapsed audio, multi-chunk schedule, and no-AudioContext fallback", async () => {
+  const ctrl = new PlaybackStateController();
+  let fakeNow = 1000;
+  let fakeCtxTime = 0;
+
+  const fakeAudioCtx = {
+    get currentTime() {
+      return fakeCtxTime;
+    },
+    baseLatency: 0.01,
+    destination: {},
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      return {
+        duration: length / sampleRate,
+        copyToChannel() {},
+      };
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {},
+        start() {},
+        stop() {},
+        disconnect() {},
+        onended: null,
+      };
+    },
+    async close() {},
+  } as unknown as AudioContext;
+
+  const reqId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+  // 1. Empty final marker ends immediately
+  const player = new StreamingAudioPlayer(ctrl, {
+    nowMs: () => fakeNow,
+    audioContext: fakeAudioCtx,
+  });
+  player.startTurn("turn_empty", 1, reqId);
+  const emptyRes = player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 1, chunkSeq: 0, isFinal: true, payloadBytes: new Uint8Array(0) })
+  );
+  assert.equal(emptyRes.accepted, true);
+  assert.equal(ctrl.isPlaying, false);
+
+  // 2. Final marker after scheduled audio already elapsed ends immediately
+  const payload40ms = new Uint8Array(1920); // 24000 Hz * 0.04s * 2B
+  player.startTurn("turn_elapsed", 2, reqId);
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload40ms })
+  );
+  assert.equal(ctrl.isPlaying, true);
+  fakeCtxTime = 0.05; // > 0.04s scheduled end
+  player.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 2, chunkSeq: 1, isFinal: true, payloadBytes: new Uint8Array(0) })
+  );
+  assert.equal(ctrl.isPlaying, false);
+
+  // 3. Multiple chunks + AudioContext unavailable fallback
+  const fallbackPlayer = new StreamingAudioPlayer(ctrl, {
+    nowMs: () => fakeNow,
+    audioContext: null,
+  });
+  fallbackPlayer.startTurn("turn_fallback", 3, reqId);
+  fallbackPlayer.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 3, chunkSeq: 0, sampleRate: 24000, payloadBytes: payload40ms })
+  );
+  fakeNow += 10;
+  fallbackPlayer.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 3, chunkSeq: 1, sampleRate: 24000, payloadBytes: payload40ms })
+  );
+  fallbackPlayer.handleBinaryFrame(
+    buildBinaryAudioPacket({ turnSeq: 3, chunkSeq: 2, isFinal: true, payloadBytes: new Uint8Array(0) })
+  );
+  assert.equal(ctrl.isPlaying, true);
+  await new Promise((r) => setTimeout(r, 95));
+  assert.equal(ctrl.isPlaying, false);
+  await fallbackPlayer.close();
+  await player.close();
+});

@@ -413,3 +413,202 @@ def test_stale_turn_audio_suppressed_by_writer_and_session_delete_cleanup() -> N
     assert session.playback.is_turn_valid(turn1) is False
     mgr.delete_session(session.session_id)
     assert mgr.active_count == 0
+
+
+def test_small_text_queue_always_delivers_termination_sentinel() -> None:
+    async def _run() -> None:
+        mgr = SessionManager(vad_mode="energy")
+        session = mgr.create_session()
+        dispatched: list[dict[str, object]] = []
+        audio_chunks: list[QueuedBinaryAudio] = []
+
+        async def _enqueue(item: QueuedBinaryAudio, _ev, _t):
+            audio_chunks.append(item)
+            return True
+
+        # text_queue_maxsize=1 with 6 sentences -> fills queue repeatedly before completing
+        coord = SessionInferenceCoordinator(
+            session=session,
+            vlm_provider=MockVLMProvider(
+                tokens=(
+                    "One. ",
+                    "Two. ",
+                    "Three. ",
+                    "Four. ",
+                    "Five. ",
+                    "Six.",
+                )
+            ),
+            tts_provider=MockTTSProvider(chunk_delay_s=0.01),
+            dispatch_json=lambda ev: (dispatched.append(ev), True)[1],
+            enqueue_binary_audio=_enqueue,
+            purge_turn_audio=lambda _ts: 0,
+            text_queue_maxsize=1,
+        )
+        await asyncio.wait_for(
+            coord.handle_utterance(_make_completed_utterance(session.session_id, 1)),
+            timeout=1.0,
+        )
+        await asyncio.wait_for(
+            asyncio.gather(*list(coord._turn_tasks)),
+            timeout=2.0,
+        )
+        await coord.stop()
+
+        assert any(e["type"] == "vlm_completed" for e in dispatched)
+        assert any(e["type"] == "tts_completed" for e in dispatched)
+        assert any(c.is_final for c in audio_chunks)
+        assert session.metrics.inference_turns_completed == 1
+        mgr.delete_session(session.session_id)
+
+    asyncio.run(_run())
+
+
+def test_text_queue_errors_and_cancellation_never_deadlock() -> None:
+    async def _run() -> None:
+        from app.inference.tts import TTSError
+        from app.inference.vlm import VLMChunk, VLMError
+
+        # 1. VLM exception with text_queue_maxsize=1
+        mgr = SessionManager(vad_mode="energy")
+        s1 = mgr.create_session()
+        d1: list[dict[str, object]] = []
+
+        class _FailMidVLM(MockVLMProvider):
+            async def stream_response(self, request: VLMRequest):
+                yield VLMChunk(delta="First sentence. ", seq=0, is_final=False)
+                raise VLMError("simulated vlm failure")
+
+        async def _noop_enq(_item, _ev, _t):
+            return True
+
+        c1 = SessionInferenceCoordinator(
+            session=s1,
+            vlm_provider=_FailMidVLM(),
+            tts_provider=MockTTSProvider(),
+            dispatch_json=lambda ev: (d1.append(ev), True)[1],
+            enqueue_binary_audio=_noop_enq,
+            purge_turn_audio=lambda _ts: 0,
+            text_queue_maxsize=1,
+        )
+        await c1.handle_utterance(_make_completed_utterance(s1.session_id, 1))
+        await asyncio.wait_for(asyncio.gather(*list(c1._turn_tasks)), timeout=1.0)
+        await c1.stop()
+        assert any(e["type"] == "inference_error" and e["stage"] == "vlm" for e in d1)
+        mgr.delete_session(s1.session_id)
+
+        # 2. TTS exception while text_queue is full (maxsize=1)
+        s2 = mgr.create_session()
+        d2: list[dict[str, object]] = []
+        c2 = SessionInferenceCoordinator(
+            session=s2,
+            vlm_provider=MockVLMProvider(tokens=("One. ", "Two. ", "Three. ", "Four.")),
+            tts_provider=MockTTSProvider(fail_with=TTSError("simulated tts failure")),
+            dispatch_json=lambda ev: (d2.append(ev), True)[1],
+            enqueue_binary_audio=_noop_enq,
+            purge_turn_audio=lambda _ts: 0,
+            text_queue_maxsize=1,
+        )
+        await c2.handle_utterance(_make_completed_utterance(s2.session_id, 1))
+        await asyncio.wait_for(asyncio.gather(*list(c2._turn_tasks)), timeout=1.0)
+        await c2.stop()
+        assert any(e["type"] == "inference_error" and e["stage"] == "tts" for e in d2)
+        mgr.delete_session(s2.session_id)
+
+        # 3. Cancellation while queue is full & while TTS waits for next text item, plus shutdown
+        s3 = mgr.create_session()
+        c3 = SessionInferenceCoordinator(
+            session=s3,
+            vlm_provider=MockVLMProvider(
+                tokens=("One. ", "Two. ", "Three. ", "Four."),
+                token_delay_s=0.05,
+            ),
+            tts_provider=MockTTSProvider(chunk_delay_s=0.2),
+            dispatch_json=lambda _ev: True,
+            enqueue_binary_audio=_noop_enq,
+            purge_turn_audio=lambda _ts: 0,
+            text_queue_maxsize=1,
+        )
+        await c3.handle_utterance(_make_completed_utterance(s3.session_id, 1))
+        await asyncio.sleep(0.03)
+        t0 = time.perf_counter()
+        await asyncio.wait_for(c3.stop(), timeout=1.0)
+        assert (time.perf_counter() - t0) < 0.3
+        assert len(c3._turn_tasks) == 0
+        mgr.delete_session(s3.session_id)
+
+    asyncio.run(_run())
+
+
+def test_cancellable_queue_helpers_cleanup_and_task_done_accounting() -> None:
+    from app.inference.pipeline import (
+        get_queue_item_cancellable,
+        put_queue_item_cancellable,
+    )
+
+    async def _run() -> None:
+        me = asyncio.current_task()
+
+        # 1. Cancel put_queue_item_cancellable while queue is full
+        q_full: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
+        q_full.put_nowait("existing")
+        cancel_ev1 = asyncio.Event()
+        exit_ev1 = asyncio.Event()
+        put_parent = asyncio.create_task(
+            put_queue_item_cancellable(q_full, "blocked", cancel_ev1, exit_ev1)
+        )
+        # Let put_parent enter asyncio.wait
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        put_parent.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await put_parent
+
+        # Verify zero orphaned helper tasks remain
+        assert [t for t in asyncio.all_tasks() if t is not me and not t.done()] == []
+
+        # Drain existing item and verify cancelled put_task did NOT leave a pending put
+        assert q_full.get_nowait() == "existing"
+        q_full.task_done()
+        assert q_full.empty()
+        assert await put_queue_item_cancellable(q_full, "after_cancel", cancel_ev1, exit_ev1) is True
+        assert q_full.get_nowait() == "after_cancel"
+        q_full.task_done()
+        await asyncio.wait_for(q_full.join(), timeout=0.5)
+
+        # 2. Cancel get_queue_item_cancellable while queue is empty
+        q_empty: asyncio.Queue[str | None] = asyncio.Queue(maxsize=2)
+        cancel_ev2 = asyncio.Event()
+        get_parent = asyncio.create_task(get_queue_item_cancellable(q_empty, cancel_ev2))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        get_parent.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await get_parent
+
+        assert [t for t in asyncio.all_tasks() if t is not me and not t.done()] == []
+
+        # Subsequent put + get works cleanly without cancelled helper stealing item
+        q_empty.put_nowait("fresh")
+        ok, val = await get_queue_item_cancellable(q_empty, cancel_ev2)
+        assert ok is True and val == "fresh"
+        q_empty.task_done()
+        await asyncio.wait_for(q_empty.join(), timeout=0.5)
+
+        # 3. Simultaneous get_task completion and cancel_event.set() in same event-loop window
+        q_race: asyncio.Queue[str | None] = asyncio.Queue(maxsize=2)
+        cancel_ev3 = asyncio.Event()
+        race_task = asyncio.create_task(get_queue_item_cancellable(q_race, cancel_ev3))
+        await asyncio.sleep(0)
+        # Put item and set cancel in the same event-loop turn
+        q_race.put_nowait("raced_item")
+        cancel_ev3.set()
+        ok_race, val_race = await race_task
+        if ok_race:
+            q_race.task_done()
+        # task_done() accounting must be balanced so join() returns immediately
+        await asyncio.wait_for(q_race.join(), timeout=0.5)
+        assert val_race in ("raced_item", None)
+        assert [t for t in asyncio.all_tasks() if t is not me and not t.done()] == []
+
+    asyncio.run(_run())

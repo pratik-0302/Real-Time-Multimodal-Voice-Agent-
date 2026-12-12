@@ -150,9 +150,25 @@ def test_moonshine_validation_and_loader_errors(tmp_path: Path) -> None:
 
     asyncio.run(_run())
 
-    missing_dir = tmp_path / "does_not_exist"
-    with pytest.raises(ASRError, match="model path not found"):
-        _default_moonshine_loader(str(missing_dir), "tiny_streaming", "en")
+    # Isolate the filesystem validation from the optional moonshine-voice package.
+    import sys
+    from types import SimpleNamespace
+
+    fake_module = SimpleNamespace(
+        ModelArch=SimpleNamespace(
+            TINY="tiny", BASE="base", TINY_STREAMING="tiny_streaming",
+            BASE_STREAMING="base_streaming", SMALL_STREAMING="small_streaming",
+            MEDIUM_STREAMING="medium_streaming",
+        )
+    )
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setitem(sys.modules, "moonshine_voice", fake_module)
+    try:
+        missing_dir = tmp_path / "does_not_exist"
+        with pytest.raises(ASRError, match="model path not found"):
+            _default_moonshine_loader(str(missing_dir), "tiny_streaming", "en")
+    finally:
+        monkeypatch.undo()
 
     with pytest.raises(ASRValidationError, match="Unsupported Moonshine model_arch"):
         _default_moonshine_loader("", "invalid_arch", "en")

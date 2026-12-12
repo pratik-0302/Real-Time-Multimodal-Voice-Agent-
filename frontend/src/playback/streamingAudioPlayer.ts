@@ -165,11 +165,17 @@ export function decodePcmToChannelArrays(
 export interface StreamingAudioPlayerOptions {
   nowMs?: () => number;
   audioContext?: AudioContext | null;
+  onPlaybackStarted?: (turnId: string) => void;
+  onPlaybackEnded?: (turnId: string) => void;
 }
 
 export class StreamingAudioPlayer {
   private readonly playback: PlaybackStateController;
   private readonly nowMs: () => number;
+  private onPlaybackStarted?: (turnId: string) => void;
+  private onPlaybackEnded?: (turnId: string) => void;
+  private startedEmittedForTurn: string | null = null;
+  private endedEmittedForTurn: string | null = null;
   private audioCtx: AudioContext | null = null;
   private activeTurnId: string | null = null;
   private activeTurnSeq: number | null = null;
@@ -186,9 +192,19 @@ export class StreamingAudioPlayer {
   constructor(playback: PlaybackStateController, options: StreamingAudioPlayerOptions = {}) {
     this.playback = playback;
     this.nowMs = options.nowMs ?? (() => performance.now());
+    this.onPlaybackStarted = options.onPlaybackStarted;
+    this.onPlaybackEnded = options.onPlaybackEnded;
     if (options.audioContext !== undefined) {
       this.audioCtx = options.audioContext;
     }
+  }
+
+  setLifecycleCallbacks(callbacks: {
+    onPlaybackStarted?: (turnId: string) => void;
+    onPlaybackEnded?: (turnId: string) => void;
+  }): void {
+    this.onPlaybackStarted = callbacks.onPlaybackStarted;
+    this.onPlaybackEnded = callbacks.onPlaybackEnded;
   }
 
   get currentLatencyMetrics(): BrowserTurnLatencyMetrics | null {
@@ -208,6 +224,10 @@ export class StreamingAudioPlayer {
     }
     this.clearCompletionTimer();
     this.playback.markEnded(turnId);
+    if (this.endedEmittedForTurn !== turnId) {
+      this.endedEmittedForTurn = turnId;
+      this.onPlaybackEnded?.(turnId);
+    }
   }
 
   recordLastVoicedSample(ms: number): void {
@@ -305,7 +325,10 @@ export class StreamingAudioPlayer {
       return { accepted: true };
     }
 
-    this.playback.markStarted(this.activeTurnId);
+    if (this.playback.markStarted(this.activeTurnId) && this.startedEmittedForTurn !== this.activeTurnId) {
+      this.startedEmittedForTurn = this.activeTurnId;
+      this.onPlaybackStarted?.(this.activeTurnId);
+    }
     const channelArrays = decodePcmToChannelArrays(
       frame.payload,
       frame.channels,

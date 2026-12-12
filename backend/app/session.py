@@ -260,6 +260,7 @@ class SessionState:
     audio_consumer_task: asyncio.Task[None] | None = None
     inference_coordinator: object | None = field(default=None, repr=False)
     audio_stream_incomplete: bool = False
+    camera_enabled: bool = True
     backpressure_failed: bool = False
     failure_reason: str | None = None
     closed_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -395,6 +396,7 @@ class SessionState:
         self.vad.reset()
         self.state_machine.reset()
         self.utterance_buffer.reset_active()
+        self.playback.reset()
         self.sequence_validator.reset()
         self.audio_stream_incomplete = False
 
@@ -425,6 +427,10 @@ class SessionState:
         }
 
 
+class SessionCapacityError(RuntimeError):
+    """Raised when active sessions reach the configured maximum."""
+
+
 class SessionManager:
     """Manages creation, lookup, and cleanup of active sessions."""
 
@@ -435,12 +441,16 @@ class SessionManager:
         vad_config: VADConfig | None = None,
         audio_queue_maxsize: int = DEFAULT_AUDIO_QUEUE_MAXSIZE,
         utterance_queue_maxsize: int = DEFAULT_UTTERANCE_QUEUE_MAXSIZE,
+        max_sessions: int = 32,
     ) -> None:
+        if max_sessions <= 0:
+            raise ValueError("max_sessions must be positive")
         self._silero_model_path = Path(silero_model_path) if silero_model_path else None
         self._vad_mode: VADMode = vad_mode
         self._vad_config = vad_config or VADConfig()
         self._audio_queue_maxsize = audio_queue_maxsize
         self._utterance_queue_maxsize = utterance_queue_maxsize
+        self._max_sessions = max_sessions
         self._sessions: dict[str, SessionState] = {}
         self._silero_ort_session: object | None = None
 
@@ -462,6 +472,10 @@ class SessionManager:
         return EnergyVAD()
 
     def create_session(self) -> SessionState:
+        if len(self._sessions) >= self._max_sessions:
+            raise SessionCapacityError(
+                f"Maximum active sessions ({self._max_sessions}) reached"
+            )
         session_id = f"session_{uuid.uuid4().hex[:12]}"
         session = SessionState(
             session_id=session_id,

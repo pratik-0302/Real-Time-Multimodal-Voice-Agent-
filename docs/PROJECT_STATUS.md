@@ -27,11 +27,20 @@
 | 4.3.4 | Model prewarming | Completed |
 | 4.3.5 | Incremental ASR optimization | Completed |
 | 4.3.6 | Browser validation and reliability | Completed |
-| 4.3.7 | Reliability and tail-latency improvements | Not started |
+| 4.3.7 | Reliability and tail-latency improvements | Completed |
+| 4.3.8 | Security and resource audit | Completed |
+| 4.3.9 | Final benchmarking | Completed |
+| 4.4.1A | Light-theme voice-first frontend redesign | Completed |
+| 4.4.2 | Reliable visual context & refresh observability | Completed |
+| 4.4.3 | Multimodal reliability, metrics & latency optimization | Completed |
+| 4.5 | Complete module-by-module code audit & bug fixes | Completed |
+| 4.6 | Inference concurrency, Piper cancellation, playback lifecycle & device hot-swap | Completed |
+| 4.7 | Real-world stress testing, 100-turn reliability & Chrome E2E validation | Completed |
+| 4.4 | Submission preparation | Not started |
 
 ## Verification & Git State Distinction
 
-- **Implemented**: Phases 1 through 4.3.6 are implemented in `backend/` and `frontend/`.
-- **Tested**: Backend (`122 passed, 6 skipped`), frontend (`15 passed, 0 failed`), and frontend production build (`tsc && vite build`) verified.
-- **Benchmarked**: Phase 4.3.6 30-turn naturally paced live Chrome 157 benchmark completed (`30/30` succeeded, `450.0 ms` warm P50 TTFAB, `1,080.8 ms` warm P95 TTFAB).
-- **Committed / Pushed**: Pending final preservation commit and push to `origin/phase3-task2-integration`.
+- **Implemented**: Phases 1 through 4.7 are implemented in `backend/` and `frontend/`.
+- **Tested**: Backend (`164 passed, 6 skipped, 1 external optional deselected`), frontend (`21 passed`), and frontend production build (`tsc && vite build`) verified.
+- **Benchmarked**: Phase 4.3.9 50-turn live Chrome 157 certification (`50/50` succeeded, `425.1 ms` warm P50 TTFAB, `1,005.4 ms` warm P95 TTFAB, `14.75%` WER, `20/20` cancellations), Phase 4.6 multi-session concurrency (`reports/phase4_6_benchmarks.json`), and Phase 4.7 multi-session stress (`1/2/5/10` sessions, `389.25 MB` peak RSS), 100-turn reliability (`84.36 ms` P50, `0.00 MB` Turn 50→100 growth), and Chrome 157 15-step E2E (`docs/PHASE_4_7_STRESS_TEST_REPORT.md`) completed.
+- **Committed / Pushed**: Phases 1–4.3.6 committed/pushed at `61dbc90`; Phases 4.3.7–4.7 changes are local and uncommitted.

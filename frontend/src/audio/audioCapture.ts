@@ -25,18 +25,30 @@ export interface AudioCaptureController {
   stop: () => Promise<void>;
 }
 
+export interface AudioCaptureOptions {
+  deviceId?: string;
+  initialSequence?: number;
+  onEnded?: () => void;
+}
+
 export async function startAudioCapture(
   onChunk: (event: AudioChunkEvent) => void,
-  workletUrl: string | URL = "/pcmChunkProcessor.js"
+  workletUrl: string | URL = "/pcmChunkProcessor.js",
+  options: AudioCaptureOptions = {}
 ): Promise<AudioCaptureController> {
+  const audioConstraints: MediaTrackConstraints = {
+    channelCount: 1,
+    sampleRate: 16000,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+  if (options.deviceId) {
+    audioConstraints.deviceId = { exact: options.deviceId };
+  }
+
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      sampleRate: 16000,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
+    audio: audioConstraints,
     video: false,
   });
 
@@ -53,6 +65,12 @@ export async function startAudioCapture(
   const audioContext = new AudioContext({ sampleRate: 16000 });
   let source: MediaStreamAudioSourceNode | null = null;
   let workletNode: AudioWorkletNode | null = null;
+  let intentionallyStopped = false;
+  const handleTrackEnded = () => {
+    if (!intentionallyStopped) {
+      options.onEnded?.();
+    }
+  };
   try {
     await audioContext.audioWorklet.addModule(workletUrl);
 
@@ -63,8 +81,10 @@ export async function startAudioCapture(
       channelCount: 1,
     });
 
-    let sequence = 0;
+    let sequence = options.initialSequence ?? 0;
     let audioClockOriginUs: number | null = null;
+
+    audioTrack.addEventListener("ended", handleTrackEnded);
 
     workletNode.port.onmessage = (event: MessageEvent<WorkletChunkMessage>) => {
       const { pcmBuffer, startFrame, sampleRate } = event.data;
@@ -88,6 +108,8 @@ export async function startAudioCapture(
       await audioContext.resume();
     }
   } catch (err) {
+    intentionallyStopped = true;
+    audioTrack.removeEventListener("ended", handleTrackEnded);
     if (workletNode) {
       workletNode.port.onmessage = null;
       workletNode.disconnect();
@@ -101,13 +123,17 @@ export async function startAudioCapture(
   return {
     settings,
     stop: async () => {
+      intentionallyStopped = true;
+      audioTrack.removeEventListener("ended", handleTrackEnded);
       if (workletNode) {
         workletNode.port.onmessage = null;
         workletNode.disconnect();
       }
       source?.disconnect();
       stream.getTracks().forEach((track) => track.stop());
-      await audioContext.close();
+      if (audioContext.state !== "closed") {
+        await audioContext.close().catch(() => {});
+      }
     },
   };
 }

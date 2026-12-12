@@ -3,12 +3,13 @@
 from dataclasses import dataclass, field
 import math
 import os
+from urllib.parse import urlparse
 from typing import Literal
 
-VLMProviderMode = Literal["mock", "gemini", "gemini_persistent"]
+VLMProviderMode = Literal["mock", "gemini", "gemini_persistent", "zai"]
 TTSProviderMode = Literal["mock", "elevenlabs", "gemini", "piper"]
 PipelineMode = Literal["multimodal", "text_first"]
-ASRProviderMode = Literal["mock", "gemini", "moonshine"]
+ASRProviderMode = Literal["mock", "gemini", "moonshine", "groq_whisper"]
 TextLLMProviderMode = Literal["mock", "gemini", "openai_compatible"]
 
 SUPPORTED_SAMPLE_RATES: frozenset[int] = frozenset(
@@ -32,6 +33,23 @@ DEFAULT_AUDIO_BACKPRESSURE_TIMEOUT_S = 0.5
 
 class ProviderConfigError(ValueError):
     """Raised when provider environment configuration is invalid or incomplete."""
+
+
+def _parse_bool_env(name: str, default: str) -> bool:
+    raw = os.getenv(name, default).strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ProviderConfigError(f"Invalid boolean value for {name}: {raw!r}")
+
+
+def _validate_http_url(url: str, name: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ProviderConfigError(
+            f"{name} must be a valid http:// or https:// URL"
+        )
 
 
 @dataclass(frozen=True)
@@ -81,13 +99,18 @@ class VLMConfig:
     gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-3.5-flash-lite"
     timeout_s: float = 15.0
+    zai_api_key: str = field(default="", repr=False)
+    zai_model: str = "glm-4.6v-flash"
+    zai_base_url: str = "https://api.z.ai/api/paas/v4"
+    zai_timeout_s: float = 15.0
+    zai_max_retries: int = 2
     system_prompt: str = (
         "You are a concise, helpful real-time multimodal voice assistant. "
         "Respond naturally to the user's spoken request using the attached camera frames when relevant."
     )
 
     def __post_init__(self) -> None:
-        if self.provider not in ("mock", "gemini", "gemini_persistent"):
+        if self.provider not in ("mock", "gemini", "gemini_persistent", "zai"):
             raise ProviderConfigError(f"Unsupported VLM_PROVIDER: {self.provider!r}")
         if not math.isfinite(self.timeout_s) or self.timeout_s <= 0:
             raise ProviderConfigError("GEMINI_TIMEOUT_S must be finite and positive")
@@ -97,6 +120,19 @@ class VLMConfig:
             raise ProviderConfigError(
                 "GEMINI_API_KEY is required when VLM_PROVIDER='gemini'"
             )
+        if not math.isfinite(self.zai_timeout_s) or self.zai_timeout_s <= 0:
+            raise ProviderConfigError("ZAI_VLM_TIMEOUT_SECONDS must be finite and positive")
+        if self.zai_max_retries < 0 or self.zai_max_retries > 5:
+            raise ProviderConfigError("ZAI_VLM_MAX_RETRIES must be between 0 and 5")
+        if self.provider == "zai":
+            if not self.zai_api_key.strip():
+                raise ProviderConfigError(
+                    "ZAI_API_KEY is required when VLM_PROVIDER='zai'"
+                )
+            if not self.zai_model.strip():
+                raise ProviderConfigError("ZAI_VLM_MODEL must not be empty")
+            if not self.zai_base_url.strip().startswith(("http://", "https://")):
+                raise ProviderConfigError("ZAI_BASE_URL must start with http:// or https://")
 
     def to_safe_dict(self) -> dict[str, object]:
         return {
@@ -104,6 +140,10 @@ class VLMConfig:
             "gemini_model": self.gemini_model,
             "timeout_s": self.timeout_s,
             "has_api_key": bool(self.gemini_api_key.strip()),
+            "zai_model": self.zai_model,
+            "zai_base_url": self.zai_base_url,
+            "zai_timeout_s": self.zai_timeout_s,
+            "has_zai_api_key": bool(self.zai_api_key.strip()),
         }
 
 
@@ -195,6 +235,7 @@ class InferenceConfig:
     moonshine_model_path: str = ""
     moonshine_model_arch: str = "tiny_streaming"
     asr_language: str = "en"
+    groq_whisper_model: str = "whisper-large-v3-turbo"
     text_llm_base_url: str = ""
     text_llm_api_key: str = field(default="", repr=False)
     text_llm_model: str = "llama-3.1-8b-instant"
@@ -207,7 +248,9 @@ class InferenceConfig:
     prewarm_tts: bool = False
     visual_context_refresh_enabled: bool = True
     visual_context_refresh_interval_ms: int = 2000
-    visual_context_max_age_ms: int = 10000
+    visual_context_max_age_ms: int = 5000
+    visual_context_turn_wait_timeout_ms: int = 100
+    visual_query_max_wait_ms: int = 3500
 
     def __post_init__(self) -> None:
         if self.text_llm_provider == "openai_compatible":
@@ -215,6 +258,7 @@ class InferenceConfig:
                 raise ProviderConfigError(
                     "TEXT_LLM_BASE_URL is required when TEXT_LLM_PROVIDER='openai_compatible'"
                 )
+            _validate_http_url(self.text_llm_base_url.strip(), "TEXT_LLM_BASE_URL")
             if not self.text_llm_model.strip():
                 raise ProviderConfigError(
                     "TEXT_LLM_MODEL must not be empty when TEXT_LLM_PROVIDER='openai_compatible'"
@@ -235,6 +279,10 @@ class InferenceConfig:
             raise ProviderConfigError("VISUAL_CONTEXT_REFRESH_INTERVAL_MS must be non-negative")
         if self.visual_context_max_age_ms <= 0:
             raise ProviderConfigError("VISUAL_CONTEXT_MAX_AGE_MS must be positive")
+        if self.visual_context_turn_wait_timeout_ms < 0:
+            raise ProviderConfigError("VISUAL_CONTEXT_TURN_WAIT_TIMEOUT_MS must be non-negative")
+        if self.visual_query_max_wait_ms < 0:
+            raise ProviderConfigError("VISUAL_QUERY_MAX_WAIT_MS must be non-negative")
 
     @classmethod
     def from_env(cls) -> "InferenceConfig":
@@ -242,6 +290,8 @@ class InferenceConfig:
         raw_tts = os.getenv("TTS_PROVIDER", "mock").strip().lower()
         try:
             vlm_timeout = float(os.getenv("GEMINI_TIMEOUT_S", "15.0"))
+            zai_timeout = float(os.getenv("ZAI_VLM_TIMEOUT_SECONDS", "15.0"))
+            zai_max_retries = int(os.getenv("ZAI_VLM_MAX_RETRIES", "2"))
             tts_timeout = float(os.getenv("TTS_TIMEOUT_S", "15.0"))
             piper_chunk_bytes = int(os.getenv("PIPER_CHUNK_BYTES", "8192"))
             backpressure_timeout = float(
@@ -268,6 +318,12 @@ class InferenceConfig:
                     str(DEFAULT_BINARY_AUDIO_MAX_DURATION_MS),
                 )
             )
+            turn_wait_timeout_ms = int(
+                os.getenv("VISUAL_CONTEXT_TURN_WAIT_TIMEOUT_MS", "100")
+            )
+            visual_query_max_wait_ms = int(
+                os.getenv("VISUAL_QUERY_MAX_WAIT_MS", "3500")
+            )
         except ValueError as exc:
             raise ProviderConfigError(f"Invalid numeric inference env var: {exc}") from exc
 
@@ -276,6 +332,11 @@ class InferenceConfig:
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
             timeout_s=vlm_timeout,
+            zai_api_key=os.getenv("ZAI_API_KEY", ""),
+            zai_model=os.getenv("ZAI_VLM_MODEL", "glm-4.6v-flash").strip(),
+            zai_base_url=os.getenv("ZAI_BASE_URL", "https://api.z.ai/api/paas/v4").strip(),
+            zai_timeout_s=zai_timeout,
+            zai_max_retries=zai_max_retries,
         )
         tts_cfg = TTSConfig(
             provider=raw_tts,  # type: ignore[arg-type]
@@ -311,7 +372,7 @@ class InferenceConfig:
         if raw_pipeline not in ("multimodal", "text_first"):
             raise ProviderConfigError(f"Unsupported PIPELINE_MODE: {raw_pipeline!r}")
         raw_asr = os.getenv("ASR_PROVIDER", "mock").strip().lower()
-        if raw_asr not in ("mock", "gemini", "moonshine"):
+        if raw_asr not in ("mock", "gemini", "moonshine", "groq_whisper"):
             raise ProviderConfigError(f"Unsupported ASR_PROVIDER: {raw_asr!r}")
         raw_text_llm = os.getenv("TEXT_LLM_PROVIDER", "mock").strip().lower()
         if raw_text_llm not in ("mock", "gemini", "openai_compatible"):
@@ -323,16 +384,12 @@ class InferenceConfig:
             text_llm_retry_base_ms = int(os.getenv("TEXT_LLM_RETRY_BASE_DELAY_MS", "500"))
             text_llm_retry_max_ms = int(os.getenv("TEXT_LLM_RETRY_MAX_DELAY_MS", "3000"))
             vctx_interval_ms = int(os.getenv("VISUAL_CONTEXT_REFRESH_INTERVAL_MS", "2000"))
-            vctx_max_age_ms = int(os.getenv("VISUAL_CONTEXT_MAX_AGE_MS", "10000"))
+            vctx_max_age_ms = int(os.getenv("VISUAL_CONTEXT_MAX_AGE_MS", "5000"))
         except ValueError as exc:
             raise ProviderConfigError(f"Invalid TEXT_LLM/VISUAL_CONTEXT numeric env var: {exc}") from exc
-        raw_prewarm_asr = os.getenv("PREWARM_ASR", "false").strip().lower() in ("1", "true", "yes")
-        raw_prewarm_tts = os.getenv("PREWARM_TTS", "false").strip().lower() in ("1", "true", "yes")
-        raw_vctx_enabled = os.getenv("VISUAL_CONTEXT_REFRESH_ENABLED", "true").strip().lower() in (
-            "1",
-            "true",
-            "yes",
-        )
+        raw_prewarm_asr = _parse_bool_env("PREWARM_ASR", "false")
+        raw_prewarm_tts = _parse_bool_env("PREWARM_TTS", "false")
+        raw_vctx_enabled = _parse_bool_env("VISUAL_CONTEXT_REFRESH_ENABLED", "true")
         raw_text_llm_key = os.getenv("TEXT_LLM_API_KEY", "").strip()
         if not raw_text_llm_key or (
             raw_text_llm_key.startswith("${") and raw_text_llm_key.endswith("}")
@@ -348,6 +405,7 @@ class InferenceConfig:
             moonshine_model_path=os.getenv("MOONSHINE_MODEL_PATH", "").strip(),
             moonshine_model_arch=os.getenv("MOONSHINE_MODEL_ARCH", "tiny_streaming").strip(),
             asr_language=os.getenv("ASR_LANGUAGE", "en").strip() or "en",
+            groq_whisper_model=os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo").strip() or "whisper-large-v3-turbo",
             text_llm_base_url=os.getenv("TEXT_LLM_BASE_URL", "").strip(),
             text_llm_api_key=raw_text_llm_key,
             text_llm_model=os.getenv("TEXT_LLM_MODEL", "llama-3.1-8b-instant").strip(),
@@ -361,6 +419,8 @@ class InferenceConfig:
             visual_context_refresh_enabled=raw_vctx_enabled,
             visual_context_refresh_interval_ms=vctx_interval_ms,
             visual_context_max_age_ms=vctx_max_age_ms,
+            visual_context_turn_wait_timeout_ms=turn_wait_timeout_ms,
+            visual_query_max_wait_ms=visual_query_max_wait_ms,
         )
 
     def to_safe_dict(self) -> dict[str, object]:
@@ -381,6 +441,8 @@ class InferenceConfig:
             "visual_context_refresh_enabled": self.visual_context_refresh_enabled,
             "visual_context_refresh_interval_ms": self.visual_context_refresh_interval_ms,
             "visual_context_max_age_ms": self.visual_context_max_age_ms,
+            "visual_context_turn_wait_timeout_ms": self.visual_context_turn_wait_timeout_ms,
+            "visual_query_max_wait_ms": self.visual_query_max_wait_ms,
             "audio_backpressure_timeout_s": self.limits.audio_backpressure_timeout_s,
             "binary_audio_max_chunks": self.limits.binary_audio_max_chunks,
             "binary_audio_max_bytes": self.limits.binary_audio_max_bytes,

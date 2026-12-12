@@ -106,3 +106,96 @@ def test_hamming_distance_and_mad_normalization() -> None:
     assert calculate_mad(black, black) == 0.0
     assert calculate_mad(black, white) == pytest.approx(1.0)
     assert calculate_mad(black, mid) == pytest.approx(128 / 255.0)
+
+
+def _rect_scene(color: tuple[int, int, int], box: tuple[int, int, int, int] = (20, 16, 44, 48), size: tuple[int, int] = (64, 64)) -> np.ndarray:
+    arr = np.full((size[1], size[0], 3), 235, dtype=np.uint8)
+    x0, y0, x1, y1 = box
+    arr[y0:y1, x0:x1] = np.array(color, dtype=np.uint8)
+    return arr
+
+
+def test_rgb_color_changes_detected_even_with_similar_grayscale_intensity() -> None:
+    # Red (220, 30, 30) and Blue (30, 80, 220) have nearly identical grayscale luminance
+    red_sig = compute_frame_signature(_encode(_rect_scene((220, 30, 30)), "JPEG"), "image/jpeg")
+    blue_sig = compute_frame_signature(_encode(_rect_scene((30, 80, 220)), "JPEG"), "image/jpeg")
+
+    assert calculate_mad(red_sig, blue_sig) > 0.05
+    assert are_similar(red_sig, blue_sig) is False
+    assert are_similar(blue_sig, red_sig) is False
+
+    # Unchanged image remains similar
+    red_sig_2 = compute_frame_signature(_encode(_rect_scene((220, 30, 30)), "JPEG"), "image/jpeg")
+    assert are_similar(red_sig, red_sig_2) is True
+
+
+def test_small_sensor_noise_brightness_shift_and_resolution_normalization() -> None:
+    base = _rect_scene((60, 140, 200), size=(64, 64))
+    sig_base = compute_frame_signature(_encode(base, "JPEG"), "image/jpeg")
+
+    # Small random pixel noise remains similar
+    rng = np.random.default_rng(7)
+    noisy = np.clip(base.astype(np.int16) + rng.integers(-3, 4, size=base.shape), 0, 255).astype(np.uint8)
+    sig_noisy = compute_frame_signature(_encode(noisy, "JPEG"), "image/jpeg")
+    assert are_similar(sig_base, sig_noisy) is True
+
+    # Small brightness shift without color change remains similar
+    bright = np.clip(base.astype(np.int16) + 4, 0, 255).astype(np.uint8)
+    sig_bright = compute_frame_signature(_encode(bright, "JPEG"), "image/jpeg")
+    assert are_similar(sig_base, sig_bright) is True
+
+    # Resolution change of same scene normalizes to same 32x32 signature
+    hi_res = _rect_scene((60, 140, 200), box=(40, 32, 88, 96), size=(128, 128))
+    sig_hires = compute_frame_signature(_encode(hi_res, "JPEG"), "image/jpeg")
+    assert are_similar(sig_base, sig_hires) is True
+
+
+def test_object_movement_detected_and_repeated_frames_do_not_trigger_vlm() -> None:
+    from app.inference.visual_context import VisualContextManager
+    from app.inference.vlm import MockVLMProvider
+    from app.session import SessionManager
+    from app.video.frame_buffer import VideoFrame
+
+    left = _encode(_rect_scene((40, 160, 80), box=(8, 16, 28, 48)), "JPEG")
+    right = _encode(_rect_scene((40, 160, 80), box=(36, 16, 56, 48)), "JPEG")
+    assert are_similar(
+        compute_frame_signature(left, "jpeg"),
+        compute_frame_signature(right, "jpeg"),
+    ) is False
+
+    mgr = SessionManager(max_sessions=4)
+    sess = mgr.create_session()
+    vctx = VisualContextManager(refresh_interval_us=60_000_000)
+    calls = 0
+
+    class _CountingVLM(MockVLMProvider):
+        async def stream_response(self, request):
+            nonlocal calls
+            calls += 1
+            async for ch in super().stream_response(request):
+                yield ch
+
+    import asyncio
+
+    red_center = _encode(_rect_scene((220, 30, 30), box=(16, 12, 48, 52)), "JPEG")
+    blue_center = _encode(_rect_scene((30, 80, 220), box=(16, 12, 48, 52)), "JPEG")
+
+    async def _run() -> None:
+        vlm = _CountingVLM()
+        # Push 4 identical frames -> only 1 VLM refresh triggered (repeated frames deduplicated)
+        for seq in range(4):
+            sess.ingest_video_frame(VideoFrame(seq, (seq + 1) * 500_000, 64, 64, "jpeg", red_center))
+            vctx.schedule_background_refresh(sess, vlm)
+            await asyncio.sleep(0.02)
+        assert calls == 1
+
+        # Now swap to a different color with identical geometry -> triggers scene change & VLM refresh
+        outcome = sess.ingest_video_frame(VideoFrame(4, 2_500_000, 64, 64, "jpeg", blue_center))
+        assert outcome.scene_change_detected == 1
+        assert vctx.schedule_background_refresh(sess, vlm) is True
+        await asyncio.sleep(0.02)
+        assert calls == 2
+        await vctx.stop()
+
+    asyncio.run(_run())
+    mgr.delete_session(sess.session_id)

@@ -1,29 +1,31 @@
 # Next Steps & Roadmap
 
-## Phase 4.3.7 — Reliability and Latency (Next Task)
+## Phase 4.3.7 — Reliability and Latency (Completed)
+- Fixed stale visual context exclusion (`VISUAL_CONTEXT_MAX_AGE_MS=5000`), scene-change invalidation, Groq stage instrumentation, and 32 ms paced ASR benchmarking (see `docs/phase4_3_7_context_and_latency.md`).
 
-### Priority 1: Visual Context Freshness & Prompt Hygiene
-- Fix stale visual descriptions being injected into non-visual follow-up prompts (observed on Turn 27 in Phase 4.3.6).
-- Respect visual-context freshness and expiration (`VISUAL_CONTEXT_MAX_AGE_MS`); omit or clearly gate expired visual context when the user is not asking a visual question.
-- Add regression tests for visual context lifecycle and non-visual follow-up turns.
+## Phase 4.3.8 — Security and Resource Audit (Completed)
+- Implemented session cap (`MAX_ACTIVE_SESSIONS`), strict boolean/URL validation, `startingRef` guard, and verified 50-turn memory stability & licensing (see `docs/phase4_3_8_security_resource_audit.md`).
 
-### Priority 2: Groq TTFT Tail Variance
-- Investigate Groq `qwen/qwen3.8-27b` TTFT P95 of `699.84 ms` and maximum of `1,458.97 ms` (which pushed 30-turn Chrome P95 TTFAB to `1,080.8 ms`).
-- Evaluate a paid Groq tier or suitable low-jitter alternative.
-- Benchmark provider options before changing the default.
+## Phase 4.3.9 — Final Benchmarking (Completed)
+- Certified 50-turn live Chrome 157 (`425.1 ms` warm P50 TTFAB, `1,005.4 ms` warm P95 TTFAB), 30-prompt ASR WER/CER (`14.75%`/`10.59%`), Piper TTS, 20-turn cancellation, and fault recovery (see `docs/phase4_3_9_final_benchmark_report.md`).
 
-### Priority 3: Burst-Fed Audio & ASR Finalization P95
-- Investigate burst-fed audio and ASR finalization P95 of `223.02 ms` in automated CDP runs vs `34.39 ms` median / `60.32 ms` P95 under paced streaming.
-- Validate natural real-time 32 ms audio pacing.
-- Improve tail latency without sacrificing transcription accuracy.
+## Phase 4.4.1A — Light-Theme Voice-First Frontend Redesign (Completed)
+- Redesigned frontend with light theme, animated orb/waveform, deduplicated conversation panel, camera preview with freshness badge, collapsible session metrics, and accessible settings modal (see `docs/phase4_4_1a_frontend_redesign.md`). Verified in Chrome 157 across `1440px`, `1280px`, `768px`, and `390px` with zero horizontal overflow.
 
-## Phase 4.3.8 — Security and Resource Audit
-- API key handling and redaction across logs/reports.
-- Authentication (`API_AUTH_TOKEN`) and WebSocket origin restrictions (`ALLOWED_WS_ORIGINS`).
-- Memory leaks, background task cleanup, bounded queues, and graceful shutdown under load.
+## Phase 4.4.2 — Reliable Visual Context & Refresh Observability (Completed)
+- Implemented bounded `100 ms` `asyncio.shield` wait for in-flight visual refreshes, generation-based stale overwrite protection, structured refresh logging, and `SessionMetrics` counters/timings (see `docs/phase4_4_2_visual_context_reliability.md`).
 
-## Phase 4.3.9 — Final Benchmarking
-- Cold and warm latency (P50 / P95 / P99), ASR accuracy, TTFAB, TTFAS, estimated audible latency, cancellation latency, RSS memory, and failure rates.
+## Phase 4.4.3 — Multimodal Reliability, Visual Context Correctness & Latency Optimization (Completed)
+- Fixed freshness metric inconsistency at LLM dispatch, added per-turn tracing, `VISUAL_QUERY_MAX_WAIT_MS=1500`, `300 ms` scene debounce, failure recovery tests, and Groq TTFT optimization (`qwen/qwen3.8-27b`, see `docs/phase4_4_3_multimodal_reliability_latency.md`).
 
-## Phase 4.4 — Submission Preparation
+## Phase 4.5 — Complete Module-by-Module Code Audit (Completed)
+- Completed full backend and frontend audit (`docs/MODULE_BY_MODULE_AUDIT.md`, `docs/ARCHITECTURE_AND_DATA_FLOW.md`) and fixed confirmed lifecycle, validation, and concurrency bugs.
+
+## Phase 4.6 — Inference Concurrency, Playback Lifecycle & Live Device Reliability (Completed)
+- Implemented Piper `stop_flag` mid-utterance cancellation, `StreamingAudioPlayer` -> `AudioSocketClient` `playback_started`/`playback_ended` synchronization, `reset_audio_pipeline()` playback reset, and active-session mic/camera hot-swapping with `initialSequence` continuity (`reports/phase4_6_benchmarks.json`).
+
+## Phase 4.7 — Real-World Stress Testing, 100-Turn Reliability & Chrome E2E Validation (Completed)
+- Validated 1/2/5/10-session stress (`389.25 MB` peak RSS), 100-turn reliability (`0` leaked tasks/stale frames), barge-in & 8 provider failure modes (`tests/test_phase4_7_stress_and_resilience.py`), and 15-step Chrome 157 E2E (`docs/PHASE_4_7_STRESS_TEST_REPORT.md`). Fixed `onEnded` capture controller cleanup in `frontend/src/App.tsx`.
+
+## Phase 4.4 — Submission Preparation (Next Task)
 - Architecture diagram, `README.md` polish, setup instructions, demo, benchmark report, `THIRD_PARTY_LICENSES.md` verification, and deployment documentation.

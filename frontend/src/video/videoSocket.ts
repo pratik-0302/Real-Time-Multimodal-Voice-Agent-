@@ -67,7 +67,14 @@ export class VideoSocketClient {
   }
 
   close(): void {
-    this.ws?.close();
+    const sock = this.ws;
     this.ws = null;
+    if (sock) {
+      sock.onopen = null;
+      sock.onmessage = null;
+      sock.onerror = null;
+      sock.onclose = null;
+      sock.close();
+    }
   }
 }

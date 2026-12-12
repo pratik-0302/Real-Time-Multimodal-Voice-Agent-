@@ -2,9 +2,9 @@
  * Dedicated binary WebSocket client for audio chunks and speech/playback control events.
  */
 
-import { AudioChunkEvent } from "./audioCapture";
-import { createAudioPacket } from "./audioPacket";
-import { PlaybackStateController } from "../playback/playbackState";
+import type { AudioChunkEvent } from "./audioCapture.ts";
+import { createAudioPacket } from "./audioPacket.ts";
+import { PlaybackStateController } from "../playback/playbackState.ts";
 
 export type AudioServerEvent =
   | {
@@ -18,6 +18,12 @@ export type AudioServerEvent =
       session_id: string;
       timestamp_us: number;
       reason: string;
+    }
+  | {
+      type: "short_utterance_rejected";
+      session_id: string;
+      timestamp_us?: number;
+      duration_ms?: number;
     }
   | {
       type: "barge_in";
@@ -218,9 +224,10 @@ export class AudioSocketClient {
   }
 
   notifyPlaybackStarted(turnId: string): void {
-    if (!this.playback.markStarted(turnId)) {
+    if (!this.playback.isTurnValid(turnId)) {
       return;
     }
+    this.playback.markStarted(turnId);
     this.sendJson({
       type: "playback_started",
       session_id: this.sessionId,
@@ -237,9 +244,24 @@ export class AudioSocketClient {
     });
   }
 
+  notifyCameraState(enabled: boolean): void {
+    this.sendJson({
+      type: "camera_state",
+      session_id: this.sessionId,
+      enabled,
+    });
+  }
+
   close(): void {
-    this.ws?.close();
+    const sock = this.ws;
     this.ws = null;
+    if (sock) {
+      sock.onopen = null;
+      sock.onmessage = null;
+      sock.onerror = null;
+      sock.onclose = null;
+      sock.close();
+    }
   }
 
   private sendJson(payload: Record<string, unknown>): void {

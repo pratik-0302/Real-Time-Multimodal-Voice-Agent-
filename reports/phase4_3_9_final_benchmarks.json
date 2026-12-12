@@ -1,0 +1,548 @@
+{
+  "hardware": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.7"
+  },
+  "task_c_asr_accuracy": {
+    "mode": "live_moonshine_tiny_streaming_32ms_paced",
+    "samples": 30,
+    "overall_wer": 0.1475,
+    "overall_cer": 0.1059,
+    "total_word_edits": 27,
+    "total_ref_words": 183,
+    "empty_transcript_rate": 0.0,
+    "first_partial_ms": {
+      "count": 0,
+      "median_ms": null,
+      "p90_ms": null,
+      "p95_ms": null,
+      "max_ms": null
+    },
+    "finalization_ms": {
+      "count": 30,
+      "median_ms": 46.61,
+      "p90_ms": 74.21,
+      "p95_ms": 75.89,
+      "max_ms": 81.34
+    },
+    "post_vad_rtf_median": 0.0203,
+    "items": [
+      {
+        "id": 1,
+        "category": "short_command",
+        "condition": "normal",
+        "reference": "Turn on the desk lamp.",
+        "prediction": "Turn on the discs.",
+        "wer": 0.4,
+        "cer": 0.3333,
+        "finalization_ms": 27.29,
+        "post_vad_rtf": 0.0187
+      },
+      {
+        "id": 2,
+        "category": "short_command",
+        "condition": "normal",
+        "reference": "Stop playback now.",
+        "prediction": "Stop playback now.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 22.64,
+        "post_vad_rtf": 0.0161
+      },
+      {
+        "id": 3,
+        "category": "short_command",
+        "condition": "normal",
+        "reference": "Mute the microphone.",
+        "prediction": "You've the microphone.",
+        "wer": 0.3333,
+        "cer": 0.1579,
+        "finalization_ms": 27.58,
+        "post_vad_rtf": 0.0233
+      },
+      {
+        "id": 4,
+        "category": "short_command",
+        "condition": "normal",
+        "reference": "Open the camera preview.",
+        "prediction": "Open the camera preview.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 29.89,
+        "post_vad_rtf": 0.0203
+      },
+      {
+        "id": 5,
+        "category": "short_command",
+        "condition": "normal",
+        "reference": "Say goodbye briefly.",
+        "prediction": "Say goodbye briefly.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 29.23,
+        "post_vad_rtf": 0.0205
+      },
+      {
+        "id": 6,
+        "category": "question",
+        "condition": "normal",
+        "reference": "What is the capital of France?",
+        "prediction": "What is the capital of France?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 21.83,
+        "post_vad_rtf": 0.0117
+      },
+      {
+        "id": 7,
+        "category": "question",
+        "condition": "follow_up",
+        "reference": "How long is a day on Mars?",
+        "prediction": "How long is a day on Mars?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 60.7,
+        "post_vad_rtf": 0.0335
+      },
+      {
+        "id": 8,
+        "category": "long_sentence",
+        "condition": "normal",
+        "reference": "Why does the sky look blue during the day?",
+        "prediction": "Why does the sky look blue during the day?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 28.71,
+        "post_vad_rtf": 0.0114
+      },
+      {
+        "id": 9,
+        "category": "long_sentence",
+        "condition": "normal",
+        "reference": "Explain photosynthesis in one brief sentence.",
+        "prediction": "Explain photosynthesis in one brief sentence.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 42.58,
+        "post_vad_rtf": 0.0141
+      },
+      {
+        "id": 10,
+        "category": "long_sentence",
+        "condition": "normal",
+        "reference": "Give me one tip to stay focused while studying.",
+        "prediction": "Give me one tip to stay focused while studying.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 47.54,
+        "post_vad_rtf": 0.0176
+      },
+      {
+        "id": 11,
+        "category": "numbers",
+        "condition": "normal",
+        "reference": "What is two plus two?",
+        "prediction": "Plateau is 2 plus 2.",
+        "wer": 0.6,
+        "cer": 0.55,
+        "finalization_ms": 75.89,
+        "post_vad_rtf": 0.043
+      },
+      {
+        "id": 12,
+        "category": "numbers",
+        "condition": "normal",
+        "reference": "Multiply twelve by four.",
+        "prediction": "Multiply 12 by 4.",
+        "wer": 0.5,
+        "cer": 0.4348,
+        "finalization_ms": 51.02,
+        "post_vad_rtf": 0.0287
+      },
+      {
+        "id": 13,
+        "category": "numbers",
+        "condition": "rapid",
+        "reference": "Count from one to five.",
+        "prediction": "Count from one to five.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 41.28,
+        "post_vad_rtf": 0.0267
+      },
+      {
+        "id": 14,
+        "category": "numbers",
+        "condition": "normal",
+        "reference": "Set a timer for twenty five minutes.",
+        "prediction": "Set the timer for 25 minutes.",
+        "wer": 0.4286,
+        "cer": 0.4,
+        "finalization_ms": 74.21,
+        "post_vad_rtf": 0.0289
+      },
+      {
+        "id": 15,
+        "category": "numbers",
+        "condition": "normal",
+        "reference": "What is three hundred sixty divided by twelve?",
+        "prediction": "What is 360 divided by 12?",
+        "wer": 0.5,
+        "cer": 0.5556,
+        "finalization_ms": 81.34,
+        "post_vad_rtf": 0.0298
+      },
+      {
+        "id": 16,
+        "category": "technical",
+        "condition": "normal",
+        "reference": "Explain WebSocket backpressure in simple terms.",
+        "prediction": "Explain website feedback for sure in simple terms.",
+        "wer": 0.6667,
+        "cer": 0.2609,
+        "finalization_ms": 57.31,
+        "post_vad_rtf": 0.0171
+      },
+      {
+        "id": 17,
+        "category": "technical",
+        "condition": "normal",
+        "reference": "What is the difference between latency and throughput?",
+        "prediction": "What is the difference between latency and thropt?",
+        "wer": 0.125,
+        "cer": 0.0755,
+        "finalization_ms": 58.99,
+        "post_vad_rtf": 0.0186
+      },
+      {
+        "id": 18,
+        "category": "technical",
+        "condition": "normal",
+        "reference": "How does Voice Activity Detection reduce bandwidth?",
+        "prediction": "How does voice activity detection reduce bandwidth?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 45.69,
+        "post_vad_rtf": 0.0128
+      },
+      {
+        "id": 19,
+        "category": "technical",
+        "condition": "normal",
+        "reference": "Describe asynchronous Python event loops briefly.",
+        "prediction": "Describe a synchronous Python event loops briefly.",
+        "wer": 0.3333,
+        "cer": 0.0208,
+        "finalization_ms": 57.29,
+        "post_vad_rtf": 0.0182
+      },
+      {
+        "id": 20,
+        "category": "technical",
+        "condition": "normal",
+        "reference": "Why do we use PCM sixteen kilohertz mono audio?",
+        "prediction": "Why do we use PCM16 Killer Hertz Model Audio?",
+        "wer": 0.4444,
+        "cer": 0.3043,
+        "finalization_ms": 74.0,
+        "post_vad_rtf": 0.0207
+      },
+      {
+        "id": 21,
+        "category": "follow_up",
+        "condition": "normal",
+        "reference": "What did I just ask you to turn on?",
+        "prediction": "What did I just ask you to turn on?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 19.13,
+        "post_vad_rtf": 0.008
+      },
+      {
+        "id": 22,
+        "category": "follow_up",
+        "condition": "normal",
+        "reference": "Is it hotter than Earth?",
+        "prediction": "Is it hotter than earth?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 20.43,
+        "post_vad_rtf": 0.0152
+      },
+      {
+        "id": 23,
+        "category": "follow_up",
+        "condition": "normal",
+        "reference": "Summarize what you see in one sentence.",
+        "prediction": "Summarize what you see in one sentence.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 31.86,
+        "post_vad_rtf": 0.0124
+      },
+      {
+        "id": 24,
+        "category": "follow_up",
+        "condition": "rapid",
+        "reference": "Keep your answer under ten words.",
+        "prediction": "Keep your answer under 10 words.",
+        "wer": 0.1667,
+        "cer": 0.0938,
+        "finalization_ms": 43.76,
+        "post_vad_rtf": 0.0203
+      },
+      {
+        "id": 25,
+        "category": "follow_up",
+        "condition": "normal",
+        "reference": "Remind me what color the notebook was.",
+        "prediction": "Remind me what color the notebook was.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 57.36,
+        "post_vad_rtf": 0.0248
+      },
+      {
+        "id": 26,
+        "category": "noisy",
+        "condition": "noisy",
+        "reference": "Name two oceans on Earth.",
+        "prediction": "Name two oceans on earth.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 48.41,
+        "post_vad_rtf": 0.0288
+      },
+      {
+        "id": 27,
+        "category": "noisy",
+        "condition": "noisy",
+        "reference": "Name three primary colors.",
+        "prediction": "Name three primary colors",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 6.49,
+        "post_vad_rtf": 0.0034
+      },
+      {
+        "id": 28,
+        "category": "noisy",
+        "condition": "noisy",
+        "reference": "What is the fastest land animal?",
+        "prediction": "What is the fastest land animal?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 50.91,
+        "post_vad_rtf": 0.0245
+      },
+      {
+        "id": 29,
+        "category": "quiet",
+        "condition": "quiet",
+        "reference": "Give me one reason to drink water.",
+        "prediction": "Give me one reason to drink water.",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 55.19,
+        "post_vad_rtf": 0.0269
+      },
+      {
+        "id": 30,
+        "category": "normal",
+        "condition": "normal",
+        "reference": "What planet is closest to the Sun?",
+        "prediction": "What planet is closest to the sun?",
+        "wer": 0.0,
+        "cer": 0.0,
+        "finalization_ms": 59.41,
+        "post_vad_rtf": 0.0264
+      }
+    ]
+  },
+  "task_e_tts": {
+    "mode": "live_piper_tts",
+    "cold_load_ms": 226.56,
+    "rss_before_mb": 357.3,
+    "rss_after_mb": 357.3,
+    "cases": [
+      {
+        "case": "short",
+        "first_chunk_ms": 37.17,
+        "total_synthesis_ms": 37.22,
+        "audio_duration_ms": 1277.1,
+        "rtf": 0.0291,
+        "sample_rate": 22050,
+        "channels": 1,
+        "encoding": "pcm_s16le"
+      },
+      {
+        "case": "medium",
+        "first_chunk_ms": 117.34,
+        "total_synthesis_ms": 117.41,
+        "audio_duration_ms": 4423.4,
+        "rtf": 0.0265,
+        "sample_rate": 22050,
+        "channels": 1,
+        "encoding": "pcm_s16le"
+      },
+      {
+        "case": "long",
+        "first_chunk_ms": 223.3,
+        "total_synthesis_ms": 223.4,
+        "audio_duration_ms": 8359.18,
+        "rtf": 0.0267,
+        "sample_rate": 22050,
+        "channels": 1,
+        "encoding": "pcm_s16le"
+      },
+      {
+        "case": "multi_sentence",
+        "first_chunk_ms": 45.03,
+        "total_synthesis_ms": 130.94,
+        "audio_duration_ms": 4818.14,
+        "rtf": 0.0272,
+        "sample_rate": 22050,
+        "channels": 1,
+        "encoding": "pcm_s16le"
+      }
+    ],
+    "interrupted_chunks_emitted": 1,
+    "interrupted_stop_ms": 100.93
+  },
+  "task_f_cancellation": {
+    "mode": "live_piper_tts",
+    "interruption_trials": 20,
+    "cancelled_count": 20,
+    "backend_cancel_ms": {
+      "count": 20,
+      "median_ms": 0.02,
+      "p95_ms": 1.46,
+      "max_ms": 1.46
+    },
+    "stale_audio_after_cancel": 0,
+    "history_clean_after_cancellations": true,
+    "other_session_completed": true
+  },
+  "task_h_failure_recovery": {
+    "faults_injected": [
+      "http_429",
+      "timeout"
+    ],
+    "error_events_emitted": [
+      "rate_limit",
+      "timeout"
+    ],
+    "recovered_turn_completed": true,
+    "duplicate_response_rate": 0.0,
+    "stale_audio_rate": 0.0,
+    "active_sessions_after_cleanup": 0
+  },
+  "task_b_chrome_50_turns": {
+    "chrome_version": "Chrome/157.0.8103.81",
+    "model_id": "qwen/qwen3.8-27b",
+    "turns_attempted": 50,
+    "turns_succeeded": 50,
+    "turns_failed": 0,
+    "rate_limit_429_count": 0,
+    "timeout_count": 0,
+    "cold_turn": {
+      "turn": 1,
+      "ok": true,
+      "ttfab_ms": 644.6,
+      "ttfas_ms": 646.2,
+      "est_audible_ms": 662,
+      "backend_stages_ms": {
+        "asr_first_partial_ms": 0,
+        "asr_final_ms": 134.67,
+        "asr_finalization_ms": 134.67,
+        "asr_incremental": true,
+        "llm_ttft_ms": 356.63,
+        "llm_headers_ms": 354.26,
+        "llm_first_byte_ms": 355,
+        "llm_inter_token_max_ms": 39.21,
+        "llm_first_sentence_ms": 358.37,
+        "llm_total_ms": 414.72,
+        "tts_synthesis_ttfb_ms": 136.2,
+        "backend_first_enqueue_ms": 629.62
+      },
+      "error_code": null
+    },
+    "warm_ttfab": {
+      "count": 49,
+      "min_ms": 293.8,
+      "median_ms": 425.1,
+      "p90_ms": 782.1,
+      "p95_ms": 1005.4,
+      "p99_ms": 1574.9,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 1574.9
+    },
+    "warm_ttfas": {
+      "count": 49,
+      "min_ms": 293.9,
+      "median_ms": 425.5,
+      "p90_ms": 782.5,
+      "p95_ms": 1005.5,
+      "p99_ms": 1575.3,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 1575.3
+    },
+    "warm_est_audible": {
+      "count": 49,
+      "min_ms": 309.7,
+      "median_ms": 441.3,
+      "p90_ms": 798.3,
+      "p95_ms": 1021.3,
+      "p99_ms": 1591.1,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 1591.1
+    },
+    "warm_asr_finalization": {
+      "count": 49,
+      "min_ms": 62.8,
+      "median_ms": 86.46,
+      "p90_ms": 111.87,
+      "p95_ms": 126.29,
+      "p99_ms": 267.17,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 267.17
+    },
+    "warm_llm_headers": {
+      "count": 49,
+      "min_ms": 114.09,
+      "median_ms": 143.28,
+      "p90_ms": 522.36,
+      "p95_ms": 626.53,
+      "p99_ms": 857.46,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 857.46
+    },
+    "warm_llm_ttft": {
+      "count": 49,
+      "min_ms": 129.79,
+      "median_ms": 176.78,
+      "p90_ms": 546.82,
+      "p95_ms": 662.04,
+      "p99_ms": 858.27,
+      "p99_note": "n<100 (preliminary max-tail)",
+      "max_ms": 858.27
+    },
+    "rss_before_mb": 323.33,
+    "health_after_teardown": {
+      "status": "ok",
+      "phase": "1",
+      "vad_mode": "energy",
+      "active_sessions": 0,
+      "prewarm_stats": {
+        "startup_prewarm_ms": 551.82,
+        "asr_prewarmed": true,
+        "asr_init_ms": 240.66,
+        "tts_prewarmed": true,
+        "tts_init_ms": 311.05,
+        "rss_before_mb": 84.5,
+        "rss_after_mb": 323.33
+      }
+    }
+  }
+}

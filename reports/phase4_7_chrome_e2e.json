@@ -1,0 +1,222 @@
+{
+  "target_url": "http://127.0.0.1:5173",
+  "steps": {
+    "1_to_3_start_mic_camera": {
+      "wsOpenedCount": 3,
+      "audioOpen": true,
+      "videoOpen": true,
+      "tracksCreated": [
+        {
+          "kind": "audio",
+          "deviceId": "mic-1"
+        },
+        {
+          "kind": "video",
+          "deviceId": "cam-1"
+        }
+      ],
+      "bodyText": "Voice AI\n\nReal-time multimodal assistant\n\nConnected\nSettings\nEnd Session\nListening...\n\nSpeak naturally \u2014 you can interrupt at any time.\n\nListening for speech\u2026\n\nStop Session\nDisable Camera\nCamera Preview\nContext updating\nLive visual context enabled\nTurn Off\nConversation\nNo turns yet\n\nStart a voice session and speak naturally. Your live transcript and assistant responses will appear here.\n\nSession P"
+    },
+    "4_to_5_normal_question_streamed_audio": {
+      "send_start_ms": 3103.9000000059605,
+      "doneEvent": {
+        "type": "tts_completed",
+        "session_id": "session_b3e762efa9f3",
+        "turn_id": "turn_001",
+        "turn_seq": 1,
+        "request_id": "3950631d-32db-436b-85f0-ae7b565e0956",
+        "total_chunks": 3,
+        "stage_timings_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 64.98,
+          "asr_finalization_ms": 64.98,
+          "asr_incremental": true,
+          "visual_cache_lookup_ms": 0.08,
+          "visual_turn_wait_ms": 0,
+          "visual_on_demand_refresh_ms": 0,
+          "prompt_build_ms": 0.03,
+          "llm_ttft_ms": 337.34,
+          "groq_ttft_ms": 337.34,
+          "groq_headers_ms": 333.95,
+          "groq_first_delta_ms": 334.61,
+          "llm_headers_ms": 333.95,
+          "llm_first_byte_ms": 334.61,
+          "llm_inter_token_max_ms": 0.34,
+          "llm_first_sentence_ms": 338.74,
+          "llm_total_ms": 338.76,
+          "tts_ttfb_ms": 90.56,
+          "tts_synthesis_ttfb_ms": 90.56,
+          "first_audio_enqueue_ms": 495.08,
+          "backend_first_enqueue_ms": 495.08,
+          "visual_context_source": "cached",
+          "visual_context_injected_into_llm": true,
+          "visual_context_fresh_at_llm_dispatch": true
+        },
+        "server_ns": 231399226208958
+      },
+      "binaryFramesRx": 4,
+      "firstAudioRxMs": 4395.5999999940395,
+      "firstTtsStartedMs": 4388.199999988079,
+      "transcriptCount": 1,
+      "recentEvents": [
+        "speech_end",
+        "inference_started",
+        "asr_final",
+        "vlm_text_delta",
+        "vlm_text_delta",
+        "vlm_completed",
+        "tts_started",
+        "tts_completed"
+      ]
+    },
+    "6_to_8_camera_question_and_scene_change": {
+      "started": {
+        "type": "inference_started",
+        "session_id": "session_b3e762efa9f3",
+        "turn_id": "turn_002",
+        "turn_seq": 2,
+        "request_id": "b8b9d66e-f61a-4a85-a847-6645156bac72",
+        "correlation_id": "session_b3e762efa9f3:turn_002:b8b9d66e-f61a-4a85-a847-6645156bac72",
+        "utterance_id": 2,
+        "last_voiced_timestamp_us": 10995900,
+        "pipeline_mode": "text_first",
+        "visual_context_fresh": false,
+        "visual_context_source": "none",
+        "visual_context_age_ms": 8808.9,
+        "visual_turn_wait_ms": 100.76,
+        "server_ns": 231403010309208
+      },
+      "done": {
+        "type": "tts_completed",
+        "session_id": "session_b3e762efa9f3",
+        "turn_id": "turn_002",
+        "turn_seq": 2,
+        "request_id": "b8b9d66e-f61a-4a85-a847-6645156bac72",
+        "total_chunks": 26,
+        "stage_timings_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 30.3,
+          "asr_finalization_ms": 30.3,
+          "asr_incremental": true,
+          "visual_cache_lookup_ms": 0.01,
+          "visual_turn_wait_ms": 390.37,
+          "visual_on_demand_refresh_ms": 1715.12,
+          "prompt_build_ms": 0.02,
+          "llm_ttft_ms": 136.16,
+          "groq_ttft_ms": 136.16,
+          "groq_headers_ms": 132.83,
+          "groq_first_delta_ms": 133.38,
+          "llm_headers_ms": 132.83,
+          "llm_first_byte_ms": 133.38,
+          "llm_inter_token_max_ms": 13.68,
+          "llm_first_sentence_ms": 152.21,
+          "llm_total_ms": 173.05,
+          "tts_ttfb_ms": 148.11,
+          "tts_synthesis_ttfb_ms": 148.11,
+          "first_audio_enqueue_ms": 2406.66,
+          "backend_first_enqueue_ms": 2406.66,
+          "visual_context_source": "on_demand_refresh",
+          "visual_context_injected_into_llm": true,
+          "visual_context_fresh_at_llm_dispatch": true
+        },
+        "server_ns": 231405403316125
+      }
+    },
+    "9_to_10_interrupt_and_followup": {
+      "interrupt": {
+        "cancelledEvent": {
+          "type": "inference_cancelled",
+          "session_id": "session_b3e762efa9f3",
+          "turn_id": "turn_003",
+          "turn_seq": 3,
+          "request_id": "f3cdbee7-2ed3-4efa-824c-0a6a23c04e87",
+          "reason": "e2e_barge_in",
+          "server_ns": 231407645959333
+        },
+        "stopPlaybackEvent": {
+          "type": "stop_playback",
+          "turn_id": "turn_002",
+          "reason": "user_interruption",
+          "session_id": "session_b3e762efa9f3",
+          "timestamp_us": 13907900
+        }
+      },
+      "followup": {
+        "done": {
+          "type": "tts_completed",
+          "session_id": "session_b3e762efa9f3",
+          "turn_id": "turn_004",
+          "turn_seq": 4,
+          "request_id": "8c5bc601-ccf0-472b-882c-872ced62b30a",
+          "total_chunks": 4,
+          "stage_timings_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 50.07,
+            "asr_finalization_ms": 50.07,
+            "asr_incremental": true,
+            "visual_cache_lookup_ms": 0.02,
+            "visual_turn_wait_ms": 0,
+            "visual_on_demand_refresh_ms": 0,
+            "prompt_build_ms": 0.02,
+            "llm_ttft_ms": 676.43,
+            "groq_ttft_ms": 676.43,
+            "groq_headers_ms": 670.56,
+            "groq_first_delta_ms": 671,
+            "llm_headers_ms": 670.56,
+            "llm_first_byte_ms": 671,
+            "llm_inter_token_max_ms": 0.55,
+            "llm_first_sentence_ms": 676.99,
+            "llm_total_ms": 681.05,
+            "tts_ttfb_ms": 46.65,
+            "tts_synthesis_ttfb_ms": 46.65,
+            "first_audio_enqueue_ms": 773.92,
+            "backend_first_enqueue_ms": 773.92,
+            "visual_context_source": "none",
+            "visual_context_injected_into_llm": false,
+            "visual_context_fresh_at_llm_dispatch": false
+          },
+          "server_ns": 231409309510250
+        }
+      }
+    },
+    "11_to_12_hot_swap_mic_and_camera": {
+      "selectCount": 2,
+      "tracksCreated": [
+        {
+          "kind": "audio",
+          "deviceId": "mic-1"
+        },
+        {
+          "kind": "video",
+          "deviceId": "cam-1"
+        },
+        {
+          "kind": "audio",
+          "deviceId": "mic-2"
+        },
+        {
+          "kind": "video",
+          "deviceId": "cam-2"
+        }
+      ],
+      "tracksStopped": 2
+    },
+    "13_device_disconnect_notice": {
+      "hasNotice": true
+    },
+    "14_ws_disconnect_and_reconnect": {
+      "hadReconnectButton": true,
+      "audioOpenAfterReconnect": true,
+      "wsOpenedCount": 5
+    },
+    "15_end_session_cleanup": {
+      "tracksStopped": 5,
+      "tracksCreatedCount": 6,
+      "audioContextsClosed": 8
+    }
+  },
+  "backend_metrics_after_end": {
+    "active_sessions": 0,
+    "sessions": {}
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "source_mode": "simulated_acoustic_stress_piper",
+  "sample_count": 20,
+  "results": [
+    {
+      "config": "energy_hangover8_tiny",
+      "samples": 20,
+      "wer_pct": 21.62,
+      "cer_pct": 13.6,
+      "exact_match_pct": 45.0,
+      "avg_finalization_ms": 215.79,
+      "p95_finalization_ms": 531.59,
+      "empty_rate_pct": 0.0,
+      "utterance_split_rate_pct": 25.0,
+      "rss_mb": 762.48
+    },
+    {
+      "config": "silero_hangover8_tiny",
+      "samples": 20,
+      "wer_pct": 22.16,
+      "cer_pct": 13.5,
+      "exact_match_pct": 50.0,
+      "avg_finalization_ms": 283.72,
+      "p95_finalization_ms": 606.37,
+      "empty_rate_pct": 0.0,
+      "utterance_split_rate_pct": 20.0,
+      "rss_mb": 762.48
+    },
+    {
+      "config": "silero_hangover14_tiny",
+      "samples": 20,
+      "wer_pct": 23.24,
+      "cer_pct": 14.09,
+      "exact_match_pct": 45.0,
+      "avg_finalization_ms": 315.66,
+      "p95_finalization_ms": 579.47,
+      "empty_rate_pct": 0.0,
+      "utterance_split_rate_pct": 10.0,
+      "rss_mb": 762.48
+    },
+    {
+      "config": "silero_hangover14_small",
+      "samples": 20,
+      "wer_pct": 21.08,
+      "cer_pct": 16.06,
+      "exact_match_pct": 45.0,
+      "avg_finalization_ms": 593.84,
+      "p95_finalization_ms": 1200.09,
+      "empty_rate_pct": 0.0,
+      "utterance_split_rate_pct": 10.0,
+      "rss_mb": 762.48
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "hardware": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.7"
+  },
+  "memory_mb": {
+    "baseline_before_models": 67.25,
+    "after_moonshine_prewarm": 229.89,
+    "after_piper_prewarm": 295.09,
+    "two_active_sessions": 295.45,
+    "after_30_turns": 336.22,
+    "after_50_turns": 336.22,
+    "after_session_teardown": 336.22
+  },
+  "concurrency_and_bounds": {
+    "s1_turns_completed": 50,
+    "s2_turns_completed": 5,
+    "s1_history_len_bounded": 20,
+    "s1_history_max": 20,
+    "s1_video_retained_len": 3,
+    "s1_video_capacity": 12,
+    "active_sessions_after_delete": 0,
+    "asyncio_tasks_before": 1,
+    "asyncio_tasks_after_teardown": 1,
+    "orphan_tasks": 0
+  }
+}

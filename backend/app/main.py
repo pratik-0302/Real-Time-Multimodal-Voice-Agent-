@@ -17,6 +17,7 @@ from app.audio.state_machine import SpeechState
 from app.inference.asr import (
     ASRProvider,
     GeminiASRProvider,
+    GroqWhisperASRProvider,
     MockASRProvider,
     MoonshineASRProvider,
     clear_moonshine_cache,
@@ -39,9 +40,16 @@ from app.inference.tts import (
     clear_piper_voice_cache,
 )
 from app.inference.visual_context import VisualContextManager
-from app.inference.vlm import GeminiVLMProvider, MockVLMProvider, PersistentGeminiVLMProvider, VLMProvider
+from app.inference.vlm import (
+    GeminiVLMProvider,
+    MockVLMProvider,
+    PersistentGeminiVLMProvider,
+    VLMProvider,
+    ZaiVLMProvider,
+)
 from app.session import (
     AudioQueueItem,
+    SessionCapacityError,
     SessionManager,
     SessionState,
     UtteranceQueueFullError,
@@ -388,7 +396,7 @@ async def _app_lifespan(fastapi_app: FastAPI):
         for sid in list(session_manager._sessions.keys()):
             sess = session_manager.get_session(sid)
             if sess is not None:
-                sess.close()
+                sess.mark_closed()
                 if sess.inference_coordinator is not None:
                     with suppress(Exception):
                         await sess.inference_coordinator.stop()
@@ -407,9 +415,11 @@ app = FastAPI(
 _raw_vad_mode = os.getenv("VAD_MODE", "energy").lower()
 _vad_mode: VADMode = "silero" if _raw_vad_mode == "silero" else "energy"
 
+_raw_max_sessions = int(os.getenv("MAX_ACTIVE_SESSIONS", "32"))
 session_manager = SessionManager(
     silero_model_path=os.getenv("SILERO_VAD_ONNX_PATH"),
     vad_mode=_vad_mode,
+    max_sessions=_raw_max_sessions,
 )
 
 
@@ -476,7 +486,10 @@ async def get_metrics() -> dict[str, object]:
 @app.post("/api/session", status_code=201, dependencies=[Depends(_verify_rest_auth)])
 async def create_session() -> dict[str, object]:
     """Create a new isolated streaming session."""
-    session = session_manager.create_session()
+    try:
+        session = session_manager.create_session()
+    except SessionCapacityError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     return {
         "session_id": session.session_id,
         "created_at_ns": session.created_at_ns,
@@ -505,7 +518,9 @@ async def delete_session(session_id: str) -> dict[str, str]:
 def _build_inference_providers() -> tuple[VLMProvider, TTSProvider, InferenceConfig]:
     cfg = InferenceConfig.from_env()
     vlm: VLMProvider
-    if cfg.vlm.provider == "gemini_persistent":
+    if cfg.vlm.provider == "zai":
+        vlm = ZaiVLMProvider(cfg.vlm, limits=cfg.limits)
+    elif cfg.vlm.provider == "gemini_persistent":
         vlm = PersistentGeminiVLMProvider(cfg.vlm, limits=cfg.limits)
     elif cfg.vlm.provider == "gemini":
         vlm = GeminiVLMProvider(cfg.vlm, limits=cfg.limits)
@@ -895,6 +910,12 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     model_arch=inf_cfg.moonshine_model_arch,
                     language=inf_cfg.asr_language,
                 )
+            elif inf_cfg.asr_provider == "groq_whisper":
+                asr_provider = GroqWhisperASRProvider(
+                    api_key=inf_cfg.text_llm_api_key,
+                    model=inf_cfg.groq_whisper_model,
+                    timeout_s=inf_cfg.text_llm_timeout_s,
+                )
             else:
                 asr_provider = MockASRProvider()
 
@@ -940,6 +961,8 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                 ),
                 limits=inf_cfg.limits,
                 visual_context=visual_ctx,
+                turn_wait_timeout_ms=inf_cfg.visual_context_turn_wait_timeout_ms,
+                visual_query_max_wait_ms=inf_cfg.visual_query_max_wait_ms,
             )
         else:
             coordinator = SessionInferenceCoordinator(
@@ -978,23 +1001,36 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
             recv_task = asyncio.create_task(websocket.receive())
             bp_task = asyncio.create_task(backpressure_close.wait())
             closed_task = asyncio.create_task(session.closed_event.wait())
+            wait_tasks: set[asyncio.Task[object]] = {
+                recv_task,
+                bp_task,
+                closed_task,
+                writer_task,
+            }
             done, pending = await asyncio.wait(
-                {recv_task, bp_task, closed_task}, return_when=asyncio.FIRST_COMPLETED
+                wait_tasks, return_when=asyncio.FIRST_COMPLETED
             )
             for p in pending:
+                if p is writer_task:
+                    continue
                 p.cancel()
                 with suppress(asyncio.CancelledError):
                     await p
 
+            if writer_task in done:
+                break
+
             if bp_task in done:
-                await websocket.close(
-                    code=1013,
-                    reason=session.failure_reason or "Backpressure limit exceeded",
-                )
+                with suppress(Exception):
+                    await websocket.close(
+                        code=1013,
+                        reason=session.failure_reason or "Backpressure limit exceeded",
+                    )
                 break
 
             if closed_task in done:
-                await websocket.close(code=1000, reason="Session deleted")
+                with suppress(Exception):
+                    await websocket.close(code=1000, reason="Session deleted")
                 break
 
             message = recv_task.result()
@@ -1162,13 +1198,21 @@ async def audio_websocket(websocket: WebSocket, session_id: str) -> None:
                     coordinator.cancel_active_turn(
                         reason=reason if isinstance(reason, str) else "client_cancelled"
                     )
+                elif event_type == "camera_state" and isinstance(event.get("enabled"), bool):
+                    enabled = bool(event["enabled"])
+                    session.camera_enabled = enabled
+                    if isinstance(coordinator, TextFirstInferenceCoordinator):
+                        coordinator.set_camera_enabled(enabled)
+                    elif not enabled:
+                        session.video_buffer.clear()
     except WebSocketDisconnect:
         pass
     finally:
         session.release_audio_ws(conn_owner)
         session.audio_consumer_task = None
         if coordinator is not None:
-            await coordinator.stop()
+            with suppress(Exception):
+                await coordinator.stop()
         session.inference_coordinator = None
         if consumer_task is not None:
             consumer_task.cancel()

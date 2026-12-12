@@ -531,7 +531,10 @@ def test_text_first_coordinator_moonshine_openai_barge_in_and_visual_expiry() ->
                     await asyncio.sleep(0.01)
                 assert frames1, f"Expected frames1, got events1={events1}"
                 assert parse_tts_audio_frame(frames1[-1]).is_final is True
-                assert any("Visual context (stale," in p for p in seen_prompts)
+                assert any(
+                    "Visual context: unavailable or expired." in p and "A coffee mug." not in p
+                    for p in seen_prompts
+                )
 
                 # 2. Barge-in / supersession on s2
                 utt2 = CompletedUtterance(

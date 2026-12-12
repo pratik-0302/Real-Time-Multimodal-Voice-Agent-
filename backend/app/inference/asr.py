@@ -232,7 +232,12 @@ class GeminiASRProvider(ASRProvider):
                         raw = line[5:].strip()
                         if not raw or raw == "[DONE]":
                             continue
-                        ev = json.loads(raw)
+                        try:
+                            ev = json.loads(raw)
+                        except json.JSONDecodeError as exc:
+                            raise ASRError(f"Gemini ASR malformed SSE JSON: {exc}") from exc
+                        if not isinstance(ev, dict):
+                            raise ASRError("Gemini ASR SSE payload is not a JSON object")
                         if "error" in ev and ev["error"]:
                             raise ASRError(f"Gemini ASR SSE error: {str(ev['error'])[:250]}")
                         cands = ev.get("candidates") or []
@@ -372,14 +377,23 @@ class MoonshineStreamingSession:
         except asyncio.QueueFull as exc:
             raise ASRValidationError("Incremental ASR frame queue is full") from exc
 
+    def _enqueue_eos_sentinel(self) -> None:
+        """Guarantee EOS sentinel (None) is placed in the bounded queue."""
+        try:
+            self._queue.put_nowait(None)
+        except asyncio.QueueFull:
+            with suppress(asyncio.QueueEmpty):
+                self._queue.get_nowait()
+            with suppress(asyncio.QueueFull):
+                self._queue.put_nowait(None)
+
     def mark_end_of_speech(self) -> None:
         """Signal end of utterance and record VAD utterance completion timestamp."""
         if self._ending_sent or self._cancel_event.is_set():
             return
         self._ending_sent = True
         self._finalization_start_ns = time.perf_counter_ns()
-        with suppress(asyncio.QueueFull):
-            self._queue.put_nowait(None)
+        self._enqueue_eos_sentinel()
 
     async def finish(self) -> IncrementalASRResult:
         """Drain remaining frames, call stream.stop(), and return finalized transcript."""
@@ -395,8 +409,7 @@ class MoonshineStreamingSession:
         self._cancel_event.set()
         if not self._ending_sent:
             self._ending_sent = True
-            with suppress(asyncio.QueueFull):
-                self._queue.put_nowait(None)
+            self._enqueue_eos_sentinel()
         if self._task is not None and not self._task.done():
             self._task.cancel()
             with suppress(asyncio.CancelledError, Exception):
@@ -683,3 +696,72 @@ class MoonshineASRProvider(ASRProvider):
             with _MOONSHINE_SYNTH_LOCK:
                 with suppress(Exception):
                     stream.close()
+
+
+class GroqWhisperASRProvider(ASRProvider):
+    """OpenAI-compatible batch Whisper ASR adapter (e.g., Groq whisper-large-v3-turbo)."""
+
+    DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "whisper-large-v3-turbo",
+        base_url: str = DEFAULT_BASE_URL,
+        timeout_s: float = 10.0,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not api_key.strip():
+            raise ASRValidationError("API key must be configured for GroqWhisperASRProvider")
+        self._api_key = api_key.strip()
+        self._model = model.strip() or "whisper-large-v3-turbo"
+        self._base_url = base_url.rstrip("/")
+        self._timeout_s = float(timeout_s)
+        self._external_client = client
+
+    async def transcribe_stream(
+        self, request: ASRRequest
+    ) -> AsyncIterator[ASRTranscriptEvent]:
+        if not request.pcm_audio:
+            raise ASRValidationError("Empty PCM audio for ASR")
+        if len(request.pcm_audio) % 2 != 0:
+            raise ASRValidationError("PCM16 audio must have even byte length")
+        if request.cancel_event is not None and request.cancel_event.is_set():
+            return
+
+        wav_bytes = reconstruct_pcm16_wav(
+            request.pcm_audio, sample_rate=request.sample_rate, channels=request.channels
+        )
+        url = f"{self._base_url}/audio/transcriptions"
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        files = {"file": ("utterance.wav", wav_bytes, "audio/wav")}
+        data = {
+            "model": self._model,
+            "language": request.language.strip() or "en",
+            "response_format": "json",
+        }
+        own_client = self._external_client is None
+        client = self._external_client or httpx.AsyncClient(
+            timeout=httpx.Timeout(self._timeout_s)
+        )
+        try:
+            resp = await client.post(url, headers=headers, files=files, data=data)
+            if resp.status_code >= 400:
+                raise ASRError(
+                    f"Whisper ASR API error HTTP {resp.status_code}"
+                )
+            try:
+                payload = resp.json()
+            except ValueError as exc:
+                raise ASRError(f"Malformed Whisper ASR JSON response: {exc}") from exc
+            text = str(payload.get("text", "")).strip()
+            yield ASRTranscriptEvent(text=text, seq=0, is_final=True)
+        except httpx.TimeoutException as exc:
+            raise ASRTimeoutError(
+                f"Whisper ASR request timed out after {self._timeout_s}s"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ASRError(f"Whisper ASR transport error: {type(exc).__name__}") from exc
+        finally:
+            if own_client:
+                await client.aclose()

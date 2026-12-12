@@ -1,0 +1,23 @@
+{
+  "description": "Manifest template for 30-50 real 16kHz mono PCM16 microphone recordings.",
+  "samples": [
+    {
+      "id": "mic_001",
+      "wav_path": "benchmarks/recordings/mic_001.wav",
+      "category": "short_command",
+      "ground_truth": "Stop speaking now."
+    },
+    {
+      "id": "mic_002",
+      "wav_path": "benchmarks/recordings/mic_002.wav",
+      "category": "indian_english_numbers",
+      "ground_truth": "Set an alarm for seven thirty tomorrow morning."
+    },
+    {
+      "id": "mic_003",
+      "wav_path": "benchmarks/recordings/mic_003.wav",
+      "category": "natural_pauses",
+      "ground_truth": "Turn off the living room lights and check the front door."
+    }
+  ]
+}

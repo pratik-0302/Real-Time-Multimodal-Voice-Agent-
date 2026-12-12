@@ -1,0 +1,67 @@
+{
+  "phase": "4.6",
+  "environment": {
+    "platform": "darwin",
+    "python": "3.13.7",
+    "asr_provider": "moonshine_tiny_streaming",
+    "tts_provider": "piper_en_US-ljspeech-medium"
+  },
+  "prewarm": {
+    "asr_prewarm_ms": 260.58,
+    "tts_prewarm_ms": 367.54
+  },
+  "memory_mb": {
+    "rss_start_mb": 44.39,
+    "rss_after_asr_mb": 209.0,
+    "rss_after_tts_mb": 309.55,
+    "peak_rss_mb": 365.59
+  },
+  "moonshine_asr": {
+    "single_session": {
+      "total_ms": 73.8,
+      "finalization_ms": 3.32,
+      "frames_ingested": 31
+    },
+    "concurrent_2_sessions": [
+      {
+        "total_ms": 76.99,
+        "finalization_ms": 7.52,
+        "frames_ingested": 31
+      },
+      {
+        "total_ms": 76.92,
+        "finalization_ms": 7.46,
+        "frames_ingested": 31
+      }
+    ]
+  },
+  "piper_tts": {
+    "single_session": {
+      "first_chunk_ms": 123.59,
+      "total_ms": 221.26,
+      "chunk_count": 34,
+      "pcm_bytes": 273920
+    },
+    "concurrent_2_sessions": [
+      {
+        "first_chunk_ms": 70.98,
+        "total_ms": 235.86,
+        "chunk_count": 33,
+        "pcm_bytes": 262656
+      },
+      {
+        "first_chunk_ms": 141.31,
+        "total_ms": 328.53,
+        "chunk_count": 33,
+        "pcm_bytes": 265216
+      }
+    ],
+    "mid_utterance_cancel": {
+      "chunks_before_cancel": 1,
+      "stream_exit_ms": 0.02,
+      "lock_release_ms": 0.02,
+      "lock_free": true
+    }
+  },
+  "leaked_tasks": 0
+}

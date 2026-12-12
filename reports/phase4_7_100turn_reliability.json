@@ -1,0 +1,39 @@
+{
+  "phase": "4.7",
+  "task": "100_turn_reliability",
+  "total_turns": 100,
+  "breakdown": {
+    "normal_or_visual_or_short_long": 75,
+    "empty_asr": 10,
+    "interrupted": 10,
+    "provider_failure": 5
+  },
+  "completed_latency_ms": {
+    "count": 75,
+    "p50": 84.36,
+    "p90": 133.67,
+    "p95": 136.41,
+    "p99": 141.84,
+    "max": 144.0
+  },
+  "memory_mb": {
+    "rss_start_mb": 66.02,
+    "rss_after_prewarm_mb": 161.41,
+    "rss_at_50_turns_mb": 253.91,
+    "rss_at_100_turns_mb": 253.91,
+    "rss_after_teardown_mb": 253.91
+  },
+  "invariants": {
+    "stale_audio_after_cancel": 0,
+    "stale_visual_injected": 0,
+    "max_history_len": 20,
+    "utterance_queue_depth_end": 0,
+    "audio_queue_depth_end": 0,
+    "leaked_tasks": 0,
+    "active_sessions_end": 0,
+    "metrics_turns_started": 100,
+    "metrics_turns_completed": 85,
+    "metrics_turns_cancelled": 10,
+    "metrics_inference_errors": 5
+  }
+}

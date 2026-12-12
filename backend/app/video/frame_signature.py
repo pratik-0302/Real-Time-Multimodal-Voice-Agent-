@@ -27,6 +27,7 @@ class FrameSignatureError(ValueError):
 class SimilarityThresholds:
     max_dhash_distance: int = 4
     max_mad: float = 0.025
+    max_channel_mad: float = 0.04
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +37,7 @@ class FrameSignature:
     dhash: int
     grayscale_32x32: bytes  # 1024 uint8 grayscale pixels (32x32)
     extraction_ns: int
+    rgb_32x32: bytes = b""  # 3072 uint8 RGB pixels (32x32x3)
 
 
 def _compute_dhash64(gray_32x32: Image.Image) -> int:
@@ -46,7 +48,7 @@ def _compute_dhash64(gray_32x32: Image.Image) -> int:
 
 
 def compute_frame_signature(payload: bytes, image_format: str) -> FrameSignature:
-    """Decode JPEG/WebP payload, downsample to 32x32 grayscale, and compute 64-bit dHash."""
+    """Decode JPEG/WebP payload, downsample to 32x32 RGB+grayscale, and compute 64-bit dHash."""
     if not payload:
         raise FrameSignatureError("Empty image payload")
 
@@ -57,11 +59,18 @@ def compute_frame_signature(payload: bytes, image_format: str) -> FrameSignature
     t0 = time.perf_counter_ns()
     try:
         with Image.open(BytesIO(payload), formats=[pil_format]) as img:
+            width, height = img.size
+            if width <= 0 or height <= 0 or width > 4096 or height > 4096:
+                raise FrameSignatureError(
+                    f"Decoded image dimensions {width}x{height} exceed allowed bounds (4096x4096)"
+                )
             if pil_format == "JPEG":
-                img.draft("L", (SIGNATURE_SIZE, SIGNATURE_SIZE))
-            gray_32 = img.convert("L").resize(
+                img.draft("RGB", (SIGNATURE_SIZE, SIGNATURE_SIZE))
+            rgb_32 = img.convert("RGB").resize(
                 (SIGNATURE_SIZE, SIGNATURE_SIZE), Image.Resampling.BILINEAR
             )
+            rgb_bytes = rgb_32.tobytes()
+            gray_32 = rgb_32.convert("L")
             gray_bytes = gray_32.tobytes()
             dhash = _compute_dhash64(gray_32)
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
@@ -72,6 +81,7 @@ def compute_frame_signature(payload: bytes, image_format: str) -> FrameSignature
         dhash=dhash,
         grayscale_32x32=gray_bytes,
         extraction_ns=t1 - t0,
+        rgb_32x32=rgb_bytes,
     )
 
 
@@ -82,13 +92,29 @@ def hamming_distance(hash_a: int, hash_b: int) -> int:
     return (hash_a ^ hash_b).bit_count()
 
 
+def calculate_rgb_mad(signature_a: FrameSignature, signature_b: FrameSignature) -> tuple[float, float]:
+    """Return (overall_rgb_mad, max_per_channel_mad) in [0.0, 1.0]."""
+    if not signature_a.rgb_32x32 or not signature_b.rgb_32x32:
+        return 0.0, 0.0
+    arr_a = np.frombuffer(signature_a.rgb_32x32, dtype=np.uint8).reshape(-1, 3).astype(np.int16)
+    arr_b = np.frombuffer(signature_b.rgb_32x32, dtype=np.uint8).reshape(-1, 3).astype(np.int16)
+    if arr_a.shape != arr_b.shape or arr_a.size == 0:
+        raise ValueError("Incompatible signature RGB buffer sizes")
+    diff = np.abs(arr_a - arr_b)
+    overall = float(np.mean(diff) / 255.0)
+    per_channel = float(np.max(np.mean(diff, axis=0)) / 255.0)
+    return overall, per_channel
+
+
 def calculate_mad(signature_a: FrameSignature, signature_b: FrameSignature) -> float:
-    """Return normalized Mean Absolute Difference in [0.0, 1.0]."""
+    """Return normalized Mean Absolute Difference in [0.0, 1.0] (color-aware when RGB is present)."""
     arr_a = np.frombuffer(signature_a.grayscale_32x32, dtype=np.uint8).astype(np.int16)
     arr_b = np.frombuffer(signature_b.grayscale_32x32, dtype=np.uint8).astype(np.int16)
     if arr_a.shape != arr_b.shape or arr_a.size == 0:
         raise ValueError("Incompatible signature grayscale buffer sizes")
-    return float(np.mean(np.abs(arr_a - arr_b)) / 255.0)
+    gray_mad = float(np.mean(np.abs(arr_a - arr_b)) / 255.0)
+    rgb_mad, _ = calculate_rgb_mad(signature_a, signature_b)
+    return max(gray_mad, rgb_mad)
 
 
 def are_similar(
@@ -96,9 +122,11 @@ def are_similar(
     signature_b: FrameSignature,
     thresholds: SimilarityThresholds | None = None,
 ) -> bool:
-    """Return True if both dHash Hamming distance and normalized MAD are within thresholds."""
+    """Return True if dHash, overall MAD, and per-channel RGB MAD are all within thresholds."""
     cfg = thresholds or SimilarityThresholds()
-    return (
-        hamming_distance(signature_a.dhash, signature_b.dhash) <= cfg.max_dhash_distance
-        and calculate_mad(signature_a, signature_b) <= cfg.max_mad
-    )
+    if hamming_distance(signature_a.dhash, signature_b.dhash) > cfg.max_dhash_distance:
+        return False
+    if calculate_mad(signature_a, signature_b) > cfg.max_mad:
+        return False
+    _, max_ch_mad = calculate_rgb_mad(signature_a, signature_b)
+    return max_ch_mad <= cfg.max_channel_mad

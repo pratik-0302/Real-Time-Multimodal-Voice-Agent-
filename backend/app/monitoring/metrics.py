@@ -79,6 +79,14 @@ class SessionMetrics:
     inference_turns_completed: int = 0
     inference_turns_cancelled: int = 0
     inference_errors: int = 0
+    visual_refresh_success_count: int = 0
+    visual_refresh_failure_count: int = 0
+    visual_refresh_stale_discarded_count: int = 0
+    visual_refresh_duplicate_skipped_count: int = 0
+    visual_context_fresh_turns: int = 0
+    visual_context_stale_turns: int = 0
+    visual_context_unavailable_turns: int = 0
+    visual_context_injected_turns: int = 0
     vad_inference_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     audio_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     video_signature_extraction_ns: deque[int] = field(
@@ -96,12 +104,48 @@ class SessionMetrics:
     pipeline_first_audio_enqueue_ns: deque[int] = field(
         default_factory=lambda: deque(maxlen=2048)
     )
+    visual_refresh_duration_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    visual_turn_wait_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    visual_context_age_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
     turn_stage_traces: deque[dict[str, object]] = field(
         default_factory=lambda: deque(maxlen=32)
     )
 
     def record_vad_ns(self, duration_ns: int) -> None:
         self.vad_inference_ns.append(duration_ns)
+
+    def record_visual_refresh_ns(self, duration_ns: int) -> None:
+        if duration_ns >= 0:
+            self.visual_refresh_duration_ns.append(duration_ns)
+
+    def record_visual_turn_outcome(
+        self,
+        *,
+        is_fresh: bool,
+        has_entry: bool,
+        age_ms: float | None,
+        wait_ms: float,
+        injected: bool | None = None,
+    ) -> None:
+        effectively_delivered = is_fresh if injected is None else (is_fresh and injected)
+        if has_entry and effectively_delivered:
+            self.visual_context_fresh_turns += 1
+        elif has_entry:
+            self.visual_context_stale_turns += 1
+        else:
+            self.visual_context_unavailable_turns += 1
+        if injected:
+            self.visual_context_injected_turns += 1
+        if age_ms is not None and age_ms >= 0:
+            self.visual_context_age_ns.append(int(round(age_ms * 1_000_000)))
+        if wait_ms >= 0:
+            self.visual_turn_wait_ns.append(int(round(wait_ms * 1_000_000)))
 
     def record_video_signature_ns(self, duration_ns: int) -> None:
         if duration_ns > 0:
@@ -198,5 +242,20 @@ class SessionMetrics:
             "pipeline_first_audio_enqueue": summarize_ns_to_ms(
                 list(self.pipeline_first_audio_enqueue_ns)
             ),
+            "visual_refresh_success_count": self.visual_refresh_success_count,
+            "visual_refresh_failure_count": self.visual_refresh_failure_count,
+            "visual_refresh_stale_discarded_count": self.visual_refresh_stale_discarded_count,
+            "visual_refresh_duplicate_skipped_count": self.visual_refresh_duplicate_skipped_count,
+            "visual_refresh_duration_ms": summarize_ns_to_ms(
+                list(self.visual_refresh_duration_ns)
+            ),
+            "visual_turn_wait_ms": summarize_ns_to_ms(list(self.visual_turn_wait_ns)),
+            "visual_context_age_ms": summarize_ns_to_ms(list(self.visual_context_age_ns)),
+            "visual_context_freshness": {
+                "fresh_turns": self.visual_context_fresh_turns,
+                "stale_turns": self.visual_context_stale_turns,
+                "unavailable_turns": self.visual_context_unavailable_turns,
+                "injected_turns": self.visual_context_injected_turns,
+            },
             "turn_stage_traces": list(self.turn_stage_traces),
         }

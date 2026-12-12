@@ -9,7 +9,7 @@ import json
 import math
 import random
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -76,10 +76,8 @@ class TextLLMRequest:
     visual_context_age_ms: float | None = None
     history: tuple[tuple[str, str], ...] = ()
     system_prompt: str = (
-        "You are a concise, helpful real-time voice assistant. "
-        "Answer in 1-2 short natural sentences using the provided visual context when relevant. "
-        "If visual context is missing or stale and the user asks about what is currently visible, "
-        "acknowledge the uncertainty briefly."
+        "Concise real-time voice assistant. Reply in 1-2 short natural sentences "
+        "using fresh visual context when relevant; if missing or stale on a visual question, say so briefly."
     )
     cancel_event: asyncio.Event | None = None
 
@@ -95,6 +93,7 @@ class TextLLMChunk:
     server_ns: int = field(default_factory=time.perf_counter_ns)
     input_tokens: int | None = None
     output_tokens: int | None = None
+    timings_ms: dict[str, float] | None = None
 
 
 class TextLLMProvider(ABC):
@@ -179,16 +178,15 @@ class GeminiTextLLMProvider(TextLLMProvider):
             await c.aclose()
 
     def build_prompt_text(self, request: TextLLMRequest) -> str:
-        if request.visual_context_text:
-            freshness = "fresh" if request.visual_context_is_fresh else "stale"
+        if request.visual_context_text and request.visual_context_is_fresh:
             age_str = (
                 f"{int(round(request.visual_context_age_ms))} ms ago"
                 if request.visual_context_age_ms is not None
                 else "unknown age"
             )
-            ctx = f"Visual context ({freshness}, {age_str}): {request.visual_context_text}"
+            ctx = f"Visual context (fresh, {age_str}): {request.visual_context_text}"
         else:
-            ctx = "Visual context: unavailable."
+            ctx = "Visual context: unavailable or expired."
         return f"{ctx}\nUser: {request.transcript.strip()}"
 
     async def stream_response(
@@ -210,6 +208,14 @@ class GeminiTextLLMProvider(TextLLMProvider):
         last_finish = "STOP"
         try:
             async with client.stream("POST", url, headers=headers, json=body) as resp:
+                if resp.status_code == 429:
+                    retry_after_s = _parse_retry_after_seconds(resp.headers)
+                    _ = await resp.aread()
+                    raise TextLLMRateLimitError(
+                        "Gemini TextLLM rate limit reached (HTTP 429).",
+                        retry_after_s=retry_after_s,
+                        recoverable=True,
+                    )
                 if resp.status_code >= 400:
                     err = (await resp.aread()).decode("utf-8", errors="replace")
                     raise TextLLMError(f"Gemini TextLLM HTTP {resp.status_code}: {err[:250]}")
@@ -249,7 +255,12 @@ class GeminiTextLLMProvider(TextLLMProvider):
                         raw = line[5:].strip()
                         if not raw or raw == "[DONE]":
                             continue
-                        ev = json.loads(raw)
+                        try:
+                            ev = json.loads(raw)
+                        except json.JSONDecodeError as exc:
+                            raise TextLLMError(f"Gemini TextLLM malformed SSE JSON: {exc}") from exc
+                        if not isinstance(ev, dict):
+                            raise TextLLMError("Gemini TextLLM SSE payload is not a JSON object")
                         if "error" in ev and ev["error"]:
                             raise TextLLMError(f"Gemini TextLLM SSE error: {str(ev['error'])[:250]}")
                         cands = ev.get("candidates") or []
@@ -296,6 +307,9 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
         cleaned_url = base_url.strip().rstrip("/")
         if not cleaned_url:
             raise TextLLMValidationError("TEXT_LLM_BASE_URL must not be empty")
+        parsed_url = urlparse(cleaned_url)
+        if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+            raise TextLLMValidationError("TEXT_LLM_BASE_URL must be a valid http:// or https:// URL")
         if not model.strip():
             raise TextLLMValidationError("TEXT_LLM_MODEL must not be empty")
         if not math.isfinite(timeout_s) or timeout_s <= 0:
@@ -352,16 +366,15 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
         return f"{self._base_url}/chat/completions"
 
     def build_user_prompt(self, request: TextLLMRequest) -> str:
-        if request.visual_context_text:
-            freshness = "fresh" if request.visual_context_is_fresh else "stale"
+        if request.visual_context_text and request.visual_context_is_fresh:
             age_str = (
                 f"{int(round(request.visual_context_age_ms))} ms ago"
                 if request.visual_context_age_ms is not None
                 else "unknown age"
             )
-            ctx = f"Visual context ({freshness}, {age_str}): {request.visual_context_text}"
+            ctx = f"Visual context (fresh, {age_str}): {request.visual_context_text}"
         else:
-            ctx = "Visual context: unavailable."
+            ctx = "Visual context: unavailable or expired."
         return f"{ctx}\nUser: {request.transcript.strip()}"
 
     async def stream_response(
@@ -392,6 +405,7 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
 
         rate_limit_retries = 0
         reconnect_retried = False
+        total_retry_delay_ms = 0.0
         while True:
             client, managed = self._get_or_create_client()
             seq = 0
@@ -399,8 +413,15 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
             last_finish = "stop"
             input_tokens: int | None = None
             output_tokens: int | None = None
+            t_req_start = time.perf_counter_ns()
+            t_headers: int | None = None
+            t_first_line: int | None = None
+            t_first_tok: int | None = None
+            prev_tok_ns: int | None = None
+            inter_token_gaps_ms: list[float] = []
             try:
                 async with client.stream("POST", url, headers=headers, json=body) as resp:
+                    t_headers = time.perf_counter_ns()
                     if resp.status_code == 429:
                         retry_after_s = _parse_retry_after_seconds(resp.headers)
                         _ = await resp.aread()
@@ -414,6 +435,7 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
                             delay_s = retry_after_s if retry_after_s is not None else base_s
                             delay_s = min(max_s, delay_s) * random.uniform(0.8, 1.15)
                             rate_limit_retries += 1
+                            total_retry_delay_ms += delay_s * 1000.0
                             if request.cancel_event is not None:
                                 try:
                                     await asyncio.wait_for(
@@ -470,6 +492,8 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
                                 break
                             if not line or not line.startswith("data:"):
                                 continue
+                            if t_first_line is None:
+                                t_first_line = time.perf_counter_ns()
                             raw = line[5:].strip()
                             if not raw:
                                 continue
@@ -512,6 +536,14 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
                                             break
                                         piece = content[:remaining]
                                         total_chars += len(piece)
+                                        now_tok_ns = time.perf_counter_ns()
+                                        if t_first_tok is None:
+                                            t_first_tok = now_tok_ns
+                                        if prev_tok_ns is not None:
+                                            inter_token_gaps_ms.append(
+                                                (now_tok_ns - prev_tok_ns) / 1e6
+                                            )
+                                        prev_tok_ns = now_tok_ns
                                         yield TextLLMChunk(delta=piece, seq=seq, is_final=False)
                                         seq += 1
                     finally:
@@ -522,6 +554,15 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
 
                 if request.cancel_event is not None and request.cancel_event.is_set():
                     return
+                t_done = time.perf_counter_ns()
+                timings_ms = {
+                    "headers_ms": round(((t_headers or t_done) - t_req_start) / 1e6, 2),
+                    "first_byte_ms": round(((t_first_line or t_done) - t_req_start) / 1e6, 2),
+                    "ttft_ms": round(((t_first_tok or t_done) - t_req_start) / 1e6, 2),
+                    "total_ms": round((t_done - t_req_start) / 1e6, 2),
+                    "inter_token_max_ms": round(max(inter_token_gaps_ms), 2) if inter_token_gaps_ms else 0.0,
+                    "retry_delay_ms": round(total_retry_delay_ms, 2),
+                }
                 yield TextLLMChunk(
                     delta="",
                     seq=seq,
@@ -529,6 +570,7 @@ class OpenAICompatibleTextLLMProvider(TextLLMProvider):
                     finish_reason=last_finish,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
+                    timings_ms=timings_ms,
                 )
                 return
             except (httpx.RemoteProtocolError, httpx.ReadError) as exc:

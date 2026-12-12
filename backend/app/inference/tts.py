@@ -749,13 +749,23 @@ def _default_piper_voice_loader(model_path: str, config_path: str | None) -> Any
         raise TTSError(f"Failed to load Piper voice model: {exc}") from exc
 
 
-def _synthesize_piper_pcm(voice: Any, text: str) -> tuple[bytes, int, int]:
+def _synthesize_piper_pcm(
+    voice: Any,
+    text: str,
+    stop_flag: threading.Event | None = None,
+) -> tuple[bytes, int, int]:
     """Run synchronous Piper ONNX synthesis and return (pcm16_bytes, sample_rate, channels)."""
+    if stop_flag is not None and stop_flag.is_set():
+        return b"", 22050, 1
     pcm_parts: list[bytes] = []
     sample_rate = 22050
     channels = 1
     with _PIPER_SYNTH_LOCK:
+        if stop_flag is not None and stop_flag.is_set():
+            return b"", sample_rate, channels
         for chunk in voice.synthesize(text):
+            if stop_flag is not None and stop_flag.is_set():
+                return b"", sample_rate, channels
             sample_rate = int(getattr(chunk, "sample_rate", sample_rate))
             channels = int(getattr(chunk, "sample_channels", channels))
             raw = getattr(chunk, "audio_int16_bytes", None)
@@ -770,6 +780,8 @@ def _synthesize_piper_pcm(voice: Any, text: str) -> tuple[bytes, int, int]:
                     raw = b""
             if raw:
                 pcm_parts.append(bytes(raw))
+    if stop_flag is not None and stop_flag.is_set():
+        return b"", sample_rate, channels
     return b"".join(pcm_parts), sample_rate, channels
 
 
@@ -845,8 +857,11 @@ class PiperTTSProvider(TTSProvider):
         fn: Callable[..., Any],
         *args: Any,
         cancel_event: asyncio.Event | None,
+        stop_flag: threading.Event | None = None,
     ) -> tuple[bool, Any]:
         if cancel_event is not None and cancel_event.is_set():
+            if stop_flag is not None:
+                stop_flag.set()
             return True, None
         work_task = asyncio.create_task(asyncio.to_thread(fn, *args))
         if cancel_event is None:
@@ -857,6 +872,8 @@ class PiperTTSProvider(TTSProvider):
                 {work_task, cancel_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
+            if cancel_task in done and stop_flag is not None:
+                stop_flag.set()
             for p in pending:
                 p.cancel()
                 with suppress(asyncio.CancelledError, Exception):
@@ -865,6 +882,8 @@ class PiperTTSProvider(TTSProvider):
                 return True, None
             return False, work_task.result()
         except BaseException:
+            if stop_flag is not None:
+                stop_flag.set()
             if not work_task.done():
                 work_task.cancel()
                 with suppress(asyncio.CancelledError, Exception):
@@ -923,11 +942,14 @@ class PiperTTSProvider(TTSProvider):
                                 await cancel_task
                         raise
 
+            stop_flag = threading.Event()
             cancelled, result = await self._run_cancellable_thread(
                 _synthesize_piper_pcm,
                 voice,
                 segment,
+                stop_flag,
                 cancel_event=request.cancel_event,
+                stop_flag=stop_flag,
             )
             if cancelled:
                 return

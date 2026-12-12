@@ -33,6 +33,7 @@ from app.inference.tts import (
 from app.inference.vlm import (
     GeminiVLMProvider,
     MockVLMProvider,
+    ZaiVLMProvider,
     VLMChunk,
     VLMError,
     VLMImageInput,

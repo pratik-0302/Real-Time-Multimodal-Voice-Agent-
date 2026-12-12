@@ -96,7 +96,7 @@ Exact environment variables implemented in `backend/app/inference/config.py` and
 
 ## E. Setup & Running
 
-> **Submission Branch Note:** Active development and final submission changes live on branch **`phase3-task2-integration`** (not yet merged into `main`). Clone or check out `phase3-task2-integration` before running or evaluating.
+> **Submission Branch Note:** All submission changes are merged into **`main`** (merge commit `5097e40`, PR #1 from `phase3-task2-integration`). Clone or check out `main` to run or evaluate the project.
 
 ### Option 1: Offline / Mock Mode (Default Clean-Clone Setup)
 

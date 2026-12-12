@@ -80,4 +80,4 @@ Multimodal cloud VLMs (such as Gemini REST SSE) incur `1.5–4.2 s` time-to-firs
 - `piper-tts`: `GPL-3.0-or-later` (kept optional; see `THIRD_PARTY_LICENSES.md`).
 
 ## 22. Next Roadmap & 23. How to Continue
-- See `docs/NEXT_STEPS.md` and `docs/FINAL_SUBMISSION_CHECKLIST.md`.
+- See `docs/FINAL_SUBMISSION_CHECKLIST.md` and `docs/KNOWN_LIMITATIONS.md` on branch `main` (`5097e40`).

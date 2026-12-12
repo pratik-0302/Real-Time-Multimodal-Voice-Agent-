@@ -14,7 +14,7 @@
    - [ ] Start a session in Chrome, grant microphone & camera permissions, ask a visual question (e.g., object color), toggle camera OFF and confirm LLM-only reply, toggle camera ON and confirm visual context resumes, and test voice barge-in interruption during playback.
 
 3. **Security, Branch & Repository Hygiene:**
-   - [ ] Confirm evaluator/submission instructions point to branch **`phase3-task2-integration`** (or merge to `main` only after reviewing the final diff).
+   - [ ] Confirm evaluator/submission instructions point to branch **`main`** (merge commit `5097e40`).
    - [ ] Confirm `.env`, `models/`, `.venv/`, `frontend/node_modules/`, and `frontend/dist/` are ignored by Git (`git status --short`).
    - [ ] Confirm no secrets appear in `.env.example`, `docs/`, `reports/`, `tests/`, or `frontend/src/`, and avoid long-lived credentials if testing `API_AUTH_TOKEN` / `?token=`.
    - [ ] Run full offline verification suite (`compileall`, `pytest`, `npm test`, `npm run build`, `git diff --check`).

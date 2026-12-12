@@ -167,11 +167,11 @@ def test_moonshine_validation_and_loader_errors(tmp_path: Path) -> None:
         missing_dir = tmp_path / "does_not_exist"
         with pytest.raises(ASRError, match="model path not found"):
             _default_moonshine_loader(str(missing_dir), "tiny_streaming", "en")
+
+        with pytest.raises(ASRValidationError, match="Unsupported Moonshine model_arch"):
+            _default_moonshine_loader("", "invalid_arch", "en")
     finally:
         monkeypatch.undo()
-
-    with pytest.raises(ASRValidationError, match="Unsupported Moonshine model_arch"):
-        _default_moonshine_loader("", "invalid_arch", "en")
 
 
 def test_moonshine_partial_final_ordering_and_cancellation() -> None:

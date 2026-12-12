@@ -263,10 +263,15 @@ class SessionState:
     camera_enabled: bool = True
     backpressure_failed: bool = False
     failure_reason: str | None = None
+    last_activity_ns: int = field(default_factory=time.perf_counter_ns)
     closed_event: asyncio.Event = field(default_factory=asyncio.Event)
     _close_waiters: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = field(
         default_factory=list, repr=False
     )
+
+    def touch(self) -> None:
+        """Record activity timestamp for idle-session expiration."""
+        self.last_activity_ns = time.perf_counter_ns()
 
     def try_claim_audio_ws(self, owner: object) -> bool:
         """Atomically check and claim audio WebSocket ownership without awaiting."""
@@ -274,6 +279,7 @@ class SessionState:
             return False
         self.audio_ws_active = True
         self._audio_ws_owner = owner
+        self.touch()
         return True
 
     def release_audio_ws(self, owner: object) -> None:
@@ -281,6 +287,7 @@ class SessionState:
         if self._audio_ws_owner is owner:
             self.audio_ws_active = False
             self._audio_ws_owner = None
+            self.touch()
 
     def try_claim_video_ws(self, owner: object) -> bool:
         """Atomically check and claim video WebSocket ownership without awaiting."""
@@ -288,6 +295,7 @@ class SessionState:
             return False
         self.video_ws_active = True
         self._video_ws_owner = owner
+        self.touch()
         return True
 
     def release_video_ws(self, owner: object) -> None:
@@ -295,6 +303,7 @@ class SessionState:
         if self._video_ws_owner is owner:
             self.video_ws_active = False
             self._video_ws_owner = None
+            self.touch()
 
     def mark_closed(self) -> None:
         """Signal all active connection watchers that the session has been deleted."""
@@ -442,6 +451,7 @@ class SessionManager:
         audio_queue_maxsize: int = DEFAULT_AUDIO_QUEUE_MAXSIZE,
         utterance_queue_maxsize: int = DEFAULT_UTTERANCE_QUEUE_MAXSIZE,
         max_sessions: int = 32,
+        session_ttl_s: float = 1800.0,
     ) -> None:
         if max_sessions <= 0:
             raise ValueError("max_sessions must be positive")
@@ -451,6 +461,7 @@ class SessionManager:
         self._audio_queue_maxsize = audio_queue_maxsize
         self._utterance_queue_maxsize = utterance_queue_maxsize
         self._max_sessions = max_sessions
+        self._session_ttl_ns = int(max(0.0, session_ttl_s) * 1_000_000_000)
         self._sessions: dict[str, SessionState] = {}
         self._silero_ort_session: object | None = None
 
@@ -471,15 +482,36 @@ class SessionManager:
             return SileroOnnxVAD(self._silero_model_path, session=self._silero_ort_session)  # type: ignore[arg-type]
         return EnergyVAD()
 
+    def cleanup_idle_sessions(self) -> int:
+        """Evict sessions with no active WebSockets whose idle age exceeds TTL."""
+        if self._session_ttl_ns <= 0:
+            return 0
+        now_ns = time.perf_counter_ns()
+        expired_ids = [
+            sid
+            for sid, sess in list(self._sessions.items())
+            if not sess.audio_ws_active
+            and not sess.video_ws_active
+            and (now_ns - sess.last_activity_ns) >= self._session_ttl_ns
+        ]
+        removed = 0
+        for sid in expired_ids:
+            if self.delete_session(sid):
+                removed += 1
+        return removed
+
     def create_session(self) -> SessionState:
+        self.cleanup_idle_sessions()
         if len(self._sessions) >= self._max_sessions:
             raise SessionCapacityError(
                 f"Maximum active sessions ({self._max_sessions}) reached"
             )
         session_id = f"session_{uuid.uuid4().hex[:12]}"
+        now_ns = time.perf_counter_ns()
         session = SessionState(
             session_id=session_id,
-            created_at_ns=time.perf_counter_ns(),
+            created_at_ns=now_ns,
+            last_activity_ns=now_ns,
             vad_mode=self._vad_mode,
             vad=self._create_vad(),
             state_machine=SpeechStateMachine(self._vad_config),
@@ -494,7 +526,10 @@ class SessionManager:
         return session
 
     def get_session(self, session_id: str) -> SessionState | None:
-        return self._sessions.get(session_id)
+        session = self._sessions.get(session_id)
+        if session is not None:
+            session.touch()
+        return session
 
     def delete_session(self, session_id: str) -> bool:
         session = self._sessions.pop(session_id, None)

@@ -1,0 +1,10 @@
+# Optional local neural ASR and TTS packages (CPU-only, Apple Silicon M1 compatible)
+# Install only when using ASR_PROVIDER=moonshine or TTS_PROVIDER=piper.
+# Offline/Mock mode (default in .env.example) works without these packages.
+#
+# Licensing note:
+#   - moonshine-voice: MIT License
+#   - piper-tts: GPL-3.0-or-later (optional; keep separate from permissive core deps)
+
+moonshine-voice==0.1.6
+piper-tts>=1.2.0

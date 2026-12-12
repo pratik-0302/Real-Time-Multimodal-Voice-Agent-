@@ -5,7 +5,7 @@
 - **Project**: Real-Time Multimodal Voice Agent — Sub-500ms Video-to-Speech Streaming
 - **Repository**: `https://github.com/pratik-0302/Real-Time-Multimodal-Voice-Agent-`
 - **Current branch**: `phase3-task2-integration`
-- **Status**: Phases 1 through 4.3.6 completed; ready to begin **Phase 4.3.7**.
+- **Status**: Phases 1 through 4.7 + Final Submission Hardening completed.
 - **Objective**: Real-time browser-to-backend-to-browser multimodal voice agent (audio + webcam video → VAD → streaming inference → streaming TTS → Web Audio playback with barge-in) targeting `< 500 ms` Time to First Audio Byte (TTFAB).
 
 ## 2. Technical Architecture
@@ -61,4 +61,4 @@ git diff --check
 
 ## 7. Current Next Task
 
-**Phase 4.3.7 — Reliability, Visual Context Freshness, and Tail-Latency Investigation** (see `docs/NEXT_STEPS.md`). Do not begin until the user requests it.
+Final submission review and optional human live-demo verification (see `docs/FINAL_SUBMISSION_CHECKLIST.md` and `docs/NEXT_STEPS.md`).

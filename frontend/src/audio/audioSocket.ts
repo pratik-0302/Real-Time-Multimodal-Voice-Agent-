@@ -146,23 +146,31 @@ export class AudioSocketClient {
   private readonly wsBaseUrl: string;
   private readonly playback: PlaybackStateController;
   private readonly handlers: AudioSocketHandlers;
+  private readonly authToken?: string;
 
   constructor(
     sessionId: string,
     wsBaseUrl: string,
     playback: PlaybackStateController,
-    handlers: AudioSocketHandlers = {}
+    handlers: AudioSocketHandlers = {},
+    authToken?: string
   ) {
     this.sessionId = sessionId;
     this.wsBaseUrl = wsBaseUrl.replace(/\/$/, "");
     this.playback = playback;
     this.handlers = handlers;
+    this.authToken = authToken;
   }
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}?inference=1`);
+      const tokenParam = this.authToken
+        ? `&token=${encodeURIComponent(this.authToken)}`
+        : "";
+      const ws = new WebSocket(
+        `${this.wsBaseUrl}/ws/audio/${this.sessionId}?inference=1${tokenParam}`
+      );
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {

@@ -16,20 +16,27 @@ export class VideoSocketClient {
   private readonly wsBaseUrl: string;
   private readonly handlers: VideoSocketHandlers;
 
+  private readonly authToken?: string;
+
   constructor(
     sessionId: string,
     wsBaseUrl: string,
-    handlers: VideoSocketHandlers = {}
+    handlers: VideoSocketHandlers = {},
+    authToken?: string
   ) {
     this.sessionId = sessionId;
     this.wsBaseUrl = wsBaseUrl.replace(/\/$/, "");
     this.handlers = handlers;
+    this.authToken = authToken;
   }
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(`${this.wsBaseUrl}/ws/video/${this.sessionId}`);
+      const tokenParam = this.authToken
+        ? `?token=${encodeURIComponent(this.authToken)}`
+        : "";
+      const ws = new WebSocket(`${this.wsBaseUrl}/ws/video/${this.sessionId}${tokenParam}`);
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {

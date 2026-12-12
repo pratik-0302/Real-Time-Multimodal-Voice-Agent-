@@ -322,7 +322,17 @@ export default function App() {
     let videoWs: VideoSocketClient | null = null;
 
     try {
-      const res = await fetch("/api/session", { method: "POST" });
+      const viteEnv = (
+        import.meta as ImportMeta & { env?: Record<string, string | undefined> }
+      ).env;
+      const apiAuthToken = (viteEnv?.VITE_API_AUTH_TOKEN ?? "").trim();
+      const authHeaders: HeadersInit | undefined = apiAuthToken
+        ? { Authorization: `Bearer ${apiAuthToken}` }
+        : undefined;
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: authHeaders,
+      });
       if (!res.ok) {
         throw new Error(`Failed to create session (HTTP ${res.status})`);
       }
@@ -333,7 +343,10 @@ export default function App() {
       const sid = data.session_id;
       partial.sessionId = sid;
       partial.deleteSession = async () => {
-        await fetch(`/api/session/${sid}`, { method: "DELETE" });
+        await fetch(`/api/session/${sid}`, {
+          method: "DELETE",
+          headers: authHeaders,
+        });
       };
 
       setMetrics({
@@ -470,7 +483,7 @@ export default function App() {
             // Malformed binary frames are safely ignored after player validation.
           }
         },
-      });
+      }, apiAuthToken || undefined);
       videoWs = new VideoSocketClient(sid, wsBase, {
         onClose: () => {
           if (activeRef.current && videoWsRef.current === videoWs) {
@@ -482,7 +495,7 @@ export default function App() {
             updateCameraStatus("unavailable");
           }
         },
-      });
+      }, apiAuthToken || undefined);
       videoWsRef.current = videoWs;
       audioWsRef.current = audioWs;
       partial.closeAudioSocket = () => audioWs?.close();

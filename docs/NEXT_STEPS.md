@@ -27,5 +27,5 @@
 ## Phase 4.7 — Real-World Stress Testing, 100-Turn Reliability & Chrome E2E Validation (Completed)
 - Validated 1/2/5/10-session stress (`389.25 MB` peak RSS), 100-turn reliability (`0` leaked tasks/stale frames), barge-in & 8 provider failure modes (`tests/test_phase4_7_stress_and_resilience.py`), and 15-step Chrome 157 E2E (`docs/PHASE_4_7_STRESS_TEST_REPORT.md`). Fixed `onEnded` capture controller cleanup in `frontend/src/App.tsx`.
 
-## Phase 4.4 — Submission Preparation (Next Task)
-- Architecture diagram, `README.md` polish, setup instructions, demo, benchmark report, `THIRD_PARTY_LICENSES.md` verification, and deployment documentation.
+## Phase 4.4 & Final Submission Hardening (Completed)
+- Clean-clone Offline/Mock defaults in `.env.example`, optional `backend/requirements-local-models.txt`, actionable prewarm errors, idle-session TTL cleanup (`SESSION_IDLE_TTL_S`), optional frontend `VITE_API_AUTH_TOKEN`, `.github/workflows/ci.yml`, `README.md` setup/benchmark polish, `docs/FINAL_SUBMISSION_AUDIT.md`, `docs/FINAL_SUBMISSION_CHECKLIST.md`, and `docs/KNOWN_LIMITATIONS.md`.

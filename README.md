@@ -61,9 +61,9 @@ Exact environment variables implemented in `backend/app/inference/config.py` and
 
 | Variable | Default | Options / Description |
 |---|---|---|
-| `PIPELINE_MODE` | `multimodal` | `multimodal` or `text_first` |
-| `VAD_MODE` | `energy` | `energy` or `silero` (requires `SILERO_VAD_ONNX_PATH`) |
-| `SILERO_VAD_ONNX_PATH` | `""` | Path to Silero ONNX model (e.g., `models/silero_vad.onnx`) |
+| `PIPELINE_MODE` | `text_first` | `text_first` (low-latency default) or `multimodal` |
+| `VAD_MODE` | `energy` | `energy` (no model file) or `silero` (requires `SILERO_VAD_ONNX_PATH`) |
+| `SILERO_VAD_ONNX_PATH` | `models/silero_vad.onnx` | Path to Silero ONNX model when `VAD_MODE=silero` |
 | `ASR_PROVIDER` | `mock` | `mock`, `moonshine`, `gemini`, or `groq_whisper` |
 | `MOONSHINE_MODEL_ARCH` | `tiny_streaming` | `tiny_streaming`, `small_streaming`, etc. |
 | `GROQ_WHISPER_MODEL` | `whisper-large-v3-turbo` | Model used when `ASR_PROVIDER=groq_whisper` |
@@ -85,6 +85,10 @@ Exact environment variables implemented in `backend/app/inference/config.py` and
 | `TTS_PROVIDER` | `mock` | `mock`, `piper`, `gemini`, or `elevenlabs` |
 | `PIPER_MODEL_PATH` | `models/piper/en_US-ljspeech-medium.onnx` | Local Piper ONNX voice model |
 | `PREWARM_ASR` / `PREWARM_TTS` | `false` | `true` to prewarm local models at FastAPI startup |
+| `SESSION_IDLE_TTL_S` | `1800` | Idle session expiration (seconds) when no WebSockets are active |
+| `API_AUTH_TOKEN` | `""` | Optional bearer/query token required for REST + WebSockets |
+| `VITE_API_AUTH_TOKEN` | `""` | Optional frontend Vite env token matching `API_AUTH_TOKEN` |
+| `ALLOWED_WS_ORIGINS` | `""` | Comma-separated allowed WebSocket `Origin` values (empty = localhost/dev) |
 | `VISUAL_CONTEXT_REFRESH_INTERVAL_MS` | `2000` | Background VLM refresh interval |
 | `VISUAL_CONTEXT_MAX_AGE_MS` | `5000` | Max age before cached visual context expires |
 
@@ -92,15 +96,17 @@ Exact environment variables implemented in `backend/app/inference/config.py` and
 
 ## E. Setup & Running
 
-1. **Python environment & backend dependencies:**
+> **Submission Branch Note:** Active development and final submission changes live on branch **`phase3-task2-integration`** (not yet merged into `main`). Clone or check out `phase3-task2-integration` before running or evaluating.
+
+### Option 1: Offline / Mock Mode (Default Clean-Clone Setup)
+
+Works immediately after a fresh clone with **zero API keys** and **no optional local model downloads**:
+
+1. **Python environment & core backend dependencies:**
    ```bash
    python3 -m venv .venv
    .venv/bin/pip install -r backend/requirements.txt
    ```
-   Optional local models:
-   - Silero VAD: `models/silero_vad.onnx`
-   - Piper TTS (optional, `GPL-3.0-or-later`): `models/piper/en_US-ljspeech-medium.onnx`
-   - Moonshine `tiny-streaming-en` downloads automatically on first use when `ASR_PROVIDER=moonshine`.
 2. **Frontend dependencies:**
    ```bash
    npm --prefix frontend install
@@ -108,14 +114,25 @@ Exact environment variables implemented in `backend/app/inference/config.py` and
 3. **Environment setup:**
    ```bash
    cp .env.example .env
-   # Add your ZAI_API_KEY, GROQ_API_KEY, and/or GEMINI_API_KEY in .env (keep .env private)
    ```
+   `.env.example` defaults to `PIPELINE_MODE=text_first`, `VAD_MODE=energy`, `ASR_PROVIDER=mock`, `TEXT_LLM_PROVIDER=mock`, `VLM_PROVIDER=mock`, `TTS_PROVIDER=mock`, `PREWARM_ASR=false`, `PREWARM_TTS=false`.
 4. **Run backend & frontend:**
    ```bash
    PYTHONPATH=backend .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
    npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
    ```
-   Open `http://127.0.0.1:5173/` in Chrome.
+   Open `http://127.0.0.1:5173/` in Chrome (localhost is treated as a secure context for microphone/camera permissions).
+
+### Option 2: Live Multimodal Mode (Real Speech + Vision)
+
+1. **Install optional local neural ASR/TTS packages:**
+   ```bash
+   .venv/bin/pip install -r backend/requirements-local-models.txt
+   ```
+   - Silero VAD: download `silero_vad.onnx` to `models/silero_vad.onnx` (MIT)
+   - Piper TTS (optional, `GPL-3.0-or-later`): download `en_US-ljspeech-medium.onnx` + `.onnx.json` to `models/piper/`
+   - Moonshine `tiny-streaming-en` (`MIT`) downloads automatically on first use when `ASR_PROVIDER=moonshine` (or use `ASR_PROVIDER=groq_whisper` with `GROQ_API_KEY`).
+2. **Update `.env`** with your API keys (`GROQ_API_KEY`, `ZAI_API_KEY`, and/or `GEMINI_API_KEY`) and set `ASR_PROVIDER`, `TEXT_LLM_PROVIDER=openai_compatible`, `VLM_PROVIDER`, `TTS_PROVIDER=piper`, `PREWARM_ASR=true`, `PREWARM_TTS=true`. **Never commit `.env` or expose API keys.**
 
 ---
 
@@ -137,8 +154,28 @@ npm --prefix frontend run build
 
 ---
 
-## G. Known Limitations
+## G. Benchmark Summary & Methodology
 
+All latency claims distinguish between **offline/mock** tests and **live provider** runs on Apple Silicon M1 (8 GB RAM, CPU-only, Python 3.13.7, Chrome 157):
+
+- **Phase 4.3.9 Live Chrome 157 Certification (50 turns, Moonshine `tiny_streaming` + Groq `qwen/qwen3.8-27b` + Piper `en_US-ljspeech-medium`):**
+  - `50/50` turns succeeded; `425.1 ms` warm P50 TTFAB; `1,005.4 ms` warm P95 TTFAB (cloud LLM tail latency drives P95 above 500 ms); `20/20` barge-in cancellations (`docs/phase4_3_9_final_benchmark_report.md`).
+- **Phase 4.7 Stress & Reliability (`docs/PHASE_4_7_STRESS_TEST_REPORT.md`):**
+  - `1/2/5/10` concurrent sessions: `389.25 MB` peak RSS, `0` failed requests; `100`-turn reliability: `84.36 ms` P50 (offline pipeline), `0.00 MB` Turn 50→100 RSS growth, `0` leaked tasks.
+
+---
+
+## H. Troubleshooting
+
+- **Startup fails during prewarm (`moonshine` or `piper` missing):** Either install optional local models via `.venv/bin/pip install -r backend/requirements-local-models.txt` (and place Piper ONNX files in `models/piper/`) or use Offline/Mock mode (`ASR_PROVIDER=mock`, `TTS_PROVIDER=mock`, `PREWARM_ASR=false`, `PREWARM_TTS=false`).
+- **API quota / `HTTP 429`:** VLM/LLM providers enforce rate limits; the pipeline backs off cleanly and continues text-only conversation if VLM is exhausted.
+- **Browser microphone/camera blocked:** Access the UI over `http://127.0.0.1:5173/` or `https://` and grant browser device permissions.
+
+---
+
+## I. Known Limitations & Licensing
+
+- See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for full details and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for all dependency licenses (including optional `piper-tts` `GPL-3.0-or-later`).
 - **Cloud VLM availability:** Live visual understanding depends on external provider quota, account tier, and service load (e.g., Gemini free-tier RPD/RPM limits or Z.AI `1305` overload).
 - **CPU inference serialization:** Local Moonshine and Piper ONNX calls use per-call/per-synthesis locks (`_MOONSHINE_SYNTH_LOCK`, `_PIPER_SYNTH_LOCK`) to keep memory safe on an 8 GB M1 Mac; multi-session latency scales linearly under heavy local concurrency.
 - **Synthetic vs. real microphone testing:** Automated offline ASR stress suites use Piper-synthesized audio with injected pauses/noise and are not a substitute for human microphone recordings; use `benchmarks/asr_mic_benchmark.py --manifest` for real microphone evaluation.

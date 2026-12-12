@@ -60,25 +60,24 @@ Multimodal cloud VLMs (such as Gemini REST SSE) incur `1.5–4.2 s` time-to-firs
 - `backend/app/` — FastAPI app, audio VAD/state machine, video buffer/signature, inference providers & coordinators, monitoring, playback state.
 - `backend/scripts/` — Phase 4.3.3–4.3.6 reproducible benchmark and Chrome CDP scripts.
 - `frontend/src/` — React UI, AudioWorklet capture, WebSocket clients, Web Audio player.
-- `tests/` — Pytest suite (`122 passed, 6 skipped`).
-- `benchmarks/`, `docs/`, `reports/` — Phase 1–4.3.6 scripts, reports, and JSON evidence.
+- `tests/` — Pytest suite (offline suite + optional live-provider/model tests; see `README.md`).
+- `benchmarks/`, `docs/`, `reports/` — Phase 1–4.7 scripts, reports, and JSON evidence.
 
 ## 17. Completed Phases & 18. Benchmark History
 - See `docs/PROJECT_STATUS.md` and `docs/DEVELOPMENT_LOG.md`.
 
 ## 19. Important Technical Decisions
-- Keep `PIPELINE_MODE=multimodal` (`PersistentGeminiVLMProvider`) as default; keep `PIPELINE_MODE=text_first` (`Moonshine + Groq Qwen + Piper`) opt-in.
-- Reuse `OpenAICompatibleTextLLMProvider` for Groq rather than creating a separate Groq class.
-- Pre-warm Moonshine + Piper in FastAPI `_app_lifespan` (`~315–526 ms` startup, `~306–326 MB` RSS).
+- `.env.example` defaults to **Offline/Mock Mode** (`PIPELINE_MODE=text_first`, `VAD_MODE=energy`, `ASR_PROVIDER=mock`, `TEXT_LLM_PROVIDER=mock`, `VLM_PROVIDER=mock`, `TTS_PROVIDER=mock`, `PREWARM_ASR=false`, `PREWARM_TTS=false`) so fresh clones boot without API keys or optional local model downloads.
+- `backend/app/inference/config.py` runtime default remains `PIPELINE_MODE=multimodal` when no env is set; Live Multimodal Mode (`text_first` + Moonshine/Groq Whisper + Groq LLM + Z.AI/Gemini VLM + Piper TTS) is documented in `README.md` and `.env.example`.
+- Reuse `OpenAICompatibleTextLLMProvider` for Groq (`qwen/qwen3.8-27b`) and `ZaiVLMProvider` (`glm-4.6v-flash`) for Z.AI.
+- Pre-warm Moonshine + Piper in FastAPI `_app_lifespan` when `PREWARM_ASR=true` / `PREWARM_TTS=true`.
 
 ## 20. Known Limitations
-1. Stale visual descriptions can still be injected into non-visual follow-ups (observed on Turn 27 in Phase 4.3.6).
-2. Occasional `tiny-streaming-en` phonetic misses (`"desk lamp"` → `"desk flat"`).
-3. Groq free-tier 30 RPM quota and cloud TTFT tail variance (`699.84 ms` P95, `1,458.97 ms` max) keep 30-turn warm P95 TTFAB at `1,080.8 ms` (`> 500 ms`), even though warm P50 is `450.0 ms`.
+- See `docs/KNOWN_LIMITATIONS.md` for full details (cloud VLM/LLM rate limits and tail latency, CPU inference serialization on M1 8 GB, synthetic vs. real microphone benchmarks, and 32×32 visual signature granularity).
 
 ## 21. Licensing Concerns
 - `moonshine-voice==0.1.6` + `tiny-streaming-en`: `MIT`.
 - `piper-tts`: `GPL-3.0-or-later` (kept optional; see `THIRD_PARTY_LICENSES.md`).
 
 ## 22. Next Roadmap & 23. How to Continue
-- See `docs/NEXT_STEPS.md`. Start from **Phase 4.3.7**.
+- See `docs/NEXT_STEPS.md` and `docs/FINAL_SUBMISSION_CHECKLIST.md`.

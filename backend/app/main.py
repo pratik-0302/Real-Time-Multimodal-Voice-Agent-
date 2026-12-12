@@ -358,7 +358,10 @@ async def _run_startup_prewarm(fastapi_app: FastAPI) -> dict[str, object]:
             except Exception as exc:
                 raise RuntimeError(
                     f"Startup pre-warming failed for Moonshine ASR "
-                    f"(arch={cfg.moonshine_model_arch!r}, path={cfg.moonshine_model_path or 'auto'}): {exc}"
+                    f"(arch={cfg.moonshine_model_arch!r}, path={cfg.moonshine_model_path or 'auto'}): {exc}. "
+                    "To use local Moonshine ASR, install optional dependencies with "
+                    "`pip install -r backend/requirements-local-models.txt`, or set "
+                    "`ASR_PROVIDER=mock` and `PREWARM_ASR=false` for Offline/Mock mode."
                 ) from exc
 
         if cfg.tts.provider == "piper" and cfg.prewarm_tts:
@@ -371,7 +374,10 @@ async def _run_startup_prewarm(fastapi_app: FastAPI) -> dict[str, object]:
             except Exception as exc:
                 raise RuntimeError(
                     f"Startup pre-warming failed for Piper TTS "
-                    f"(model_path={cfg.tts.piper_model_path!r}): {exc}"
+                    f"(model_path={cfg.tts.piper_model_path!r}): {exc}. "
+                    "To use local Piper TTS, install `pip install -r backend/requirements-local-models.txt` "
+                    "and download the ONNX voice model to `models/piper/`, or set "
+                    "`TTS_PROVIDER=mock` and `PREWARM_TTS=false` for Offline/Mock mode."
                 ) from exc
 
         stats: dict[str, object] = {
@@ -416,10 +422,12 @@ _raw_vad_mode = os.getenv("VAD_MODE", "energy").lower()
 _vad_mode: VADMode = "silero" if _raw_vad_mode == "silero" else "energy"
 
 _raw_max_sessions = int(os.getenv("MAX_ACTIVE_SESSIONS", "32"))
+_raw_session_ttl_s = float(os.getenv("SESSION_IDLE_TTL_S", "1800"))
 session_manager = SessionManager(
     silero_model_path=os.getenv("SILERO_VAD_ONNX_PATH"),
     vad_mode=_vad_mode,
     max_sessions=_raw_max_sessions,
+    session_ttl_s=_raw_session_ttl_s,
 )
 
 

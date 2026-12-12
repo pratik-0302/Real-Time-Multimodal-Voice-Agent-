@@ -579,6 +579,13 @@ def test_piper_tts_provider_offline_streaming_caching_errors_and_cancellation() 
         assert load_calls == 1
 
         # Missing model raises TTSError gracefully
+        # Inject a fake Piper module so the default loader reaches filesystem
+        # validation without requiring the optional piper-tts distribution.
+        import sys
+        from types import SimpleNamespace
+
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setitem(sys.modules, "piper_tts", SimpleNamespace(PiperVoice=object()))
         missing_provider = PiperTTSProvider(
             TTSConfig(provider="piper", piper_model_path="/nonexistent/missing.onnx")
         )
@@ -589,6 +596,7 @@ def test_piper_tts_provider_offline_streaming_caching_errors_and_cancellation() 
                     TTSRequest("s1", "t3", "r3", _async_words("Test."))
                 )
             ]
+        monkeypatch.undo()
 
         # Mid-synthesis cancellation returns promptly without waiting for slow synthesis
         slow_provider = PiperTTSProvider(cfg, voice_loader=lambda m, c: FakeVoice(delay_s=2.0))

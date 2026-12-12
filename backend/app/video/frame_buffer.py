@@ -332,6 +332,19 @@ class VideoFrameBuffer:
         stale_delta = 0
         cap_delta = 0
         mem_delta = 0
+        # 1. Compute perceptual signature safely before mutating retained buffer.
+        try:
+            signature = compute_frame_signature(frame.payload, frame.encoding)
+        except FrameSignatureError:
+            self._invalid_rejected += 1
+            self._last_outcome = VideoPushOutcome(
+                retained=False,
+                evicted=False,
+                invalid_rejected=1,
+            )
+            return False
+
+        # 2. Evict stale frames outside the sliding retention window.
         cutoff_us = frame.timestamp_us - cfg.max_age_us
         while self._entries and self._entries[0].frame.timestamp_us < cutoff_us:
             removed = self._entries.pop(0)
@@ -339,19 +352,6 @@ class VideoFrameBuffer:
             self._stale_evictions += 1
             stale_delta += 1
             evicted = True
-
-        # 2. Compute perceptual signature safely.
-        try:
-            signature = compute_frame_signature(frame.payload, frame.encoding)
-        except FrameSignatureError:
-            self._invalid_rejected += 1
-            self._last_outcome = VideoPushOutcome(
-                retained=False,
-                evicted=evicted,
-                stale_evicted=stale_delta,
-                invalid_rejected=1,
-            )
-            return evicted
 
         self._last_signature_ns = signature.extraction_ns
         self._signature_latencies_ns.append(signature.extraction_ns)
@@ -394,16 +394,11 @@ class VideoFrameBuffer:
             victim_idx = self._select_eviction_index()
             removed = self._entries.pop(victim_idx)
             self._retained_bytes -= len(removed.frame.payload)
-            if over_capacity and not over_memory:
+            if over_capacity:
                 self._capacity_evictions += 1
                 cap_delta += 1
-            elif over_memory and not over_capacity:
-                self._memory_cap_evictions += 1
-                mem_delta += 1
             else:
-                self._capacity_evictions += 1
                 self._memory_cap_evictions += 1
-                cap_delta += 1
                 mem_delta += 1
             evicted = True
 

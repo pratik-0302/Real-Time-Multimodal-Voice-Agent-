@@ -112,14 +112,16 @@ class SequenceValidator:
 
         if packet.sequence == self.expected_sequence:
             self.expected_sequence += 1
-            self.last_timestamp_us = packet.timestamp_us
+            if ts_status != "backwards":
+                self.last_timestamp_us = packet.timestamp_us
             return SequenceCheckResult(status="ok", timestamp_status=ts_status)
 
         if packet.sequence > self.expected_sequence:
             missing = packet.sequence - self.expected_sequence
             self.gap_count += missing
             self.expected_sequence = packet.sequence + 1
-            self.last_timestamp_us = packet.timestamp_us
+            if ts_status != "backwards":
+                self.last_timestamp_us = packet.timestamp_us
             return SequenceCheckResult(
                 status="gap",
                 timestamp_status=ts_status,

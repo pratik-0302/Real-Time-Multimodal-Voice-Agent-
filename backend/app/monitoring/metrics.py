@@ -71,15 +71,81 @@ class SessionMetrics:
     speech_end_count: int = 0
     short_utterances_rejected: int = 0
     barge_in_count: int = 0
+    binary_audio_queue_depth: int = 0
+    binary_audio_queue_bytes: int = 0
+    binary_audio_backpressure_waits: int = 0
+    binary_audio_saturation_cancellations: int = 0
+    inference_turns_started: int = 0
+    inference_turns_completed: int = 0
+    inference_turns_cancelled: int = 0
+    inference_errors: int = 0
+    visual_refresh_success_count: int = 0
+    visual_refresh_failure_count: int = 0
+    visual_refresh_stale_discarded_count: int = 0
+    visual_refresh_duplicate_skipped_count: int = 0
+    visual_context_fresh_turns: int = 0
+    visual_context_stale_turns: int = 0
+    visual_context_unavailable_turns: int = 0
+    visual_context_injected_turns: int = 0
     vad_inference_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     audio_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
     video_signature_extraction_ns: deque[int] = field(
         default_factory=lambda: deque(maxlen=2048)
     )
     video_selection_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_ttft_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_first_sentence_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    vlm_total_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    tts_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    tts_synthesis_ttfb_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    utterance_dispatch_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    audio_ws_queue_wait_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    ws_binary_send_ns: deque[int] = field(default_factory=lambda: deque(maxlen=2048))
+    pipeline_first_audio_enqueue_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    visual_refresh_duration_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    visual_turn_wait_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    visual_context_age_ns: deque[int] = field(
+        default_factory=lambda: deque(maxlen=2048)
+    )
+    turn_stage_traces: deque[dict[str, object]] = field(
+        default_factory=lambda: deque(maxlen=32)
+    )
 
     def record_vad_ns(self, duration_ns: int) -> None:
         self.vad_inference_ns.append(duration_ns)
+
+    def record_visual_refresh_ns(self, duration_ns: int) -> None:
+        if duration_ns >= 0:
+            self.visual_refresh_duration_ns.append(duration_ns)
+
+    def record_visual_turn_outcome(
+        self,
+        *,
+        is_fresh: bool,
+        has_entry: bool,
+        age_ms: float | None,
+        wait_ms: float,
+        injected: bool | None = None,
+    ) -> None:
+        effectively_delivered = is_fresh if injected is None else (is_fresh and injected)
+        if has_entry and effectively_delivered:
+            self.visual_context_fresh_turns += 1
+        elif has_entry:
+            self.visual_context_stale_turns += 1
+        else:
+            self.visual_context_unavailable_turns += 1
+        if injected:
+            self.visual_context_injected_turns += 1
+        if age_ms is not None and age_ms >= 0:
+            self.visual_context_age_ns.append(int(round(age_ms * 1_000_000)))
+        if wait_ms >= 0:
+            self.visual_turn_wait_ns.append(int(round(wait_ms * 1_000_000)))
 
     def record_video_signature_ns(self, duration_ns: int) -> None:
         if duration_ns > 0:
@@ -149,10 +215,47 @@ class SessionMetrics:
             "speech_end_count": self.speech_end_count,
             "short_utterances_rejected": self.short_utterances_rejected,
             "barge_in_count": self.barge_in_count,
+            "binary_audio_queue_depth": self.binary_audio_queue_depth,
+            "binary_audio_queue_bytes": self.binary_audio_queue_bytes,
+            "binary_audio_backpressure_waits": self.binary_audio_backpressure_waits,
+            "binary_audio_saturation_cancellations": self.binary_audio_saturation_cancellations,
+            "inference_turns_started": self.inference_turns_started,
+            "inference_turns_completed": self.inference_turns_completed,
+            "inference_turns_cancelled": self.inference_turns_cancelled,
+            "inference_errors": self.inference_errors,
             "vad_inference": summarize_ns_to_ms(list(self.vad_inference_ns)),
             "audio_queue_wait": summarize_ns_to_ms(list(self.audio_queue_wait_ns)),
             "video_signature_extraction": summarize_ns_to_ms(
                 list(self.video_signature_extraction_ns)
             ),
             "video_selection": summarize_ns_to_ms(list(self.video_selection_ns)),
+            "vlm_ttft": summarize_ns_to_ms(list(self.vlm_ttft_ns)),
+            "vlm_first_sentence": summarize_ns_to_ms(list(self.vlm_first_sentence_ns)),
+            "vlm_total": summarize_ns_to_ms(list(self.vlm_total_ns)),
+            "tts_ttfb": summarize_ns_to_ms(list(self.tts_ttfb_ns)),
+            "tts_synthesis_ttfb": summarize_ns_to_ms(list(self.tts_synthesis_ttfb_ns)),
+            "utterance_dispatch_wait": summarize_ns_to_ms(
+                list(self.utterance_dispatch_wait_ns)
+            ),
+            "audio_ws_queue_wait": summarize_ns_to_ms(list(self.audio_ws_queue_wait_ns)),
+            "ws_binary_send": summarize_ns_to_ms(list(self.ws_binary_send_ns)),
+            "pipeline_first_audio_enqueue": summarize_ns_to_ms(
+                list(self.pipeline_first_audio_enqueue_ns)
+            ),
+            "visual_refresh_success_count": self.visual_refresh_success_count,
+            "visual_refresh_failure_count": self.visual_refresh_failure_count,
+            "visual_refresh_stale_discarded_count": self.visual_refresh_stale_discarded_count,
+            "visual_refresh_duplicate_skipped_count": self.visual_refresh_duplicate_skipped_count,
+            "visual_refresh_duration_ms": summarize_ns_to_ms(
+                list(self.visual_refresh_duration_ns)
+            ),
+            "visual_turn_wait_ms": summarize_ns_to_ms(list(self.visual_turn_wait_ns)),
+            "visual_context_age_ms": summarize_ns_to_ms(list(self.visual_context_age_ns)),
+            "visual_context_freshness": {
+                "fresh_turns": self.visual_context_fresh_turns,
+                "stale_turns": self.visual_context_stale_turns,
+                "unavailable_turns": self.visual_context_unavailable_turns,
+                "injected_turns": self.visual_context_injected_turns,
+            },
+            "turn_stage_traces": list(self.turn_stage_traces),
         }

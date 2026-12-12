@@ -1,0 +1,653 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python": "3.13.7",
+  "gemini_model": "gemini-3.5-flash-lite",
+  "gemini_tts_model": "gemini-3.8-flash-lite-tts",
+  "piper_model": "en_US-ljspeech-medium.onnx",
+  "has_gemini_api_key": true,
+  "scenarios": [
+    {
+      "scenario": "A_mock_vlm_piper_tts",
+      "vlm_provider": "mock",
+      "tts_provider": "piper",
+      "num_frames": 1,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": true,
+          "client_ttfab_ms": 371.61,
+          "chunks": 12
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 32.23,
+          "chunks": 12
+        },
+        {
+          "turn": 3,
+          "cold": false,
+          "client_ttfab_ms": 30.3,
+          "chunks": 12
+        },
+        {
+          "turn": 4,
+          "cold": false,
+          "client_ttfab_ms": 30.56,
+          "chunks": 12
+        },
+        {
+          "turn": 5,
+          "cold": false,
+          "client_ttfab_ms": 30.72,
+          "chunks": 12
+        },
+        {
+          "turn": 6,
+          "cold": false,
+          "client_ttfab_ms": 31.02,
+          "chunks": 12
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 6,
+        "median_ms": 30.87,
+        "p95_ms": 32.23,
+        "p99_ms": 32.23,
+        "max_ms": 371.61
+      },
+      "warm_ttfab": {
+        "count": 5,
+        "median_ms": 30.72,
+        "p95_ms": 31.02,
+        "p99_ms": 31.02,
+        "max_ms": 32.23
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 144,
+          "median_ms": 0.0092,
+          "p95_ms": 0.0329,
+          "p99_ms": 0.0448,
+          "max_ms": 0.5427
+        },
+        "utterance_dispatch_wait": {
+          "count": 6,
+          "median_ms": 0.0318,
+          "p95_ms": 0.0328,
+          "p99_ms": 0.0328,
+          "max_ms": 0.0332
+        },
+        "video_selection": {
+          "count": 6,
+          "median_ms": 0.0012,
+          "p95_ms": 0.0039,
+          "p99_ms": 0.0039,
+          "max_ms": 0.0063
+        },
+        "vlm_ttft": {
+          "count": 6,
+          "median_ms": 0.2324,
+          "p95_ms": 0.2438,
+          "p99_ms": 0.2438,
+          "max_ms": 0.2457
+        },
+        "vlm_first_sentence": {
+          "count": 6,
+          "median_ms": 0.2428,
+          "p95_ms": 0.2574,
+          "p99_ms": 0.2574,
+          "max_ms": 0.2661
+        },
+        "tts_synthesis_ttfb": {
+          "count": 6,
+          "median_ms": 25.5618,
+          "p95_ms": 26.8741,
+          "p99_ms": 26.8741,
+          "max_ms": 366.6949
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 6,
+          "median_ms": 25.9281,
+          "p95_ms": 27.3159,
+          "p99_ms": 27.3159,
+          "max_ms": 367.1129
+        },
+        "audio_ws_queue_wait": {
+          "count": 6,
+          "median_ms": 0.7161,
+          "p95_ms": 0.7747,
+          "p99_ms": 0.7747,
+          "max_ms": 0.9986
+        },
+        "ws_binary_send": {
+          "count": 6,
+          "median_ms": 0.0951,
+          "p95_ms": 0.104,
+          "p99_ms": 0.104,
+          "max_ms": 0.1165
+        }
+      }
+    },
+    {
+      "scenario": "B_live_gemini_vlm_piper_tts",
+      "vlm_provider": "gemini",
+      "tts_provider": "piper",
+      "num_frames": 1,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": false,
+          "client_ttfab_ms": 2789.06,
+          "chunks": 18
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1905.08,
+          "chunks": 8
+        },
+        {
+          "turn": 3,
+          "cold": false,
+          "client_ttfab_ms": 1397.48,
+          "chunks": 9
+        },
+        {
+          "turn": 4,
+          "cold": false,
+          "client_ttfab_ms": 1419.97,
+          "chunks": 11
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 4,
+        "median_ms": 1662.53,
+        "p95_ms": 1905.08,
+        "p99_ms": 1905.08,
+        "max_ms": 2789.06
+      },
+      "warm_ttfab": {
+        "count": 4,
+        "median_ms": 1662.53,
+        "p95_ms": 1905.08,
+        "p99_ms": 1905.08,
+        "max_ms": 2789.06
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 96,
+          "median_ms": 0.0105,
+          "p95_ms": 0.0318,
+          "p99_ms": 0.042,
+          "max_ms": 0.0506
+        },
+        "utterance_dispatch_wait": {
+          "count": 4,
+          "median_ms": 0.0322,
+          "p95_ms": 0.0325,
+          "p99_ms": 0.0325,
+          "max_ms": 0.0337
+        },
+        "video_selection": {
+          "count": 4,
+          "median_ms": 0.0008,
+          "p95_ms": 0.0009,
+          "p99_ms": 0.0009,
+          "max_ms": 0.0075
+        },
+        "vlm_ttft": {
+          "count": 4,
+          "median_ms": 1563.5178,
+          "p95_ms": 1758.0153,
+          "p99_ms": 1758.0153,
+          "max_ms": 2667.4833
+        },
+        "vlm_first_sentence": {
+          "count": 4,
+          "median_ms": 1609.267,
+          "p95_ms": 1849.1844,
+          "p99_ms": 1849.1844,
+          "max_ms": 2726.399
+        },
+        "tts_synthesis_ttfb": {
+          "count": 4,
+          "median_ms": 49.0951,
+          "p95_ms": 49.9606,
+          "p99_ms": 49.9606,
+          "max_ms": 54.2192
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 4,
+          "median_ms": 1656.9717,
+          "p95_ms": 1900.3915,
+          "p99_ms": 1900.3915,
+          "max_ms": 2783.7374
+        },
+        "audio_ws_queue_wait": {
+          "count": 4,
+          "median_ms": 0.9167,
+          "p95_ms": 0.9218,
+          "p99_ms": 0.9218,
+          "max_ms": 1.0343
+        },
+        "ws_binary_send": {
+          "count": 4,
+          "median_ms": 0.0947,
+          "p95_ms": 0.0963,
+          "p99_ms": 0.0963,
+          "max_ms": 0.1363
+        }
+      }
+    },
+    {
+      "scenario": "C_live_gemini_vlm_gemini_tts",
+      "vlm_provider": "gemini",
+      "tts_provider": "gemini",
+      "num_frames": 1,
+      "turns": [],
+      "failures": [
+        {
+          "turn": 1,
+          "cold": false,
+          "stage": "tts",
+          "error": "Gemini TTS API error HTTP 429: {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceede"
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "stage": "tts",
+          "error": "Gemini TTS API error HTTP 429: {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \\n* Quota exceede"
+        }
+      ],
+      "all_ttfab": {
+        "count": 0,
+        "median_ms": null,
+        "p95_ms": null,
+        "p99_ms": null,
+        "max_ms": null
+      },
+      "warm_ttfab": {
+        "count": 0,
+        "median_ms": null,
+        "p95_ms": null,
+        "p99_ms": null,
+        "max_ms": null
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 48,
+          "median_ms": 0.0161,
+          "p95_ms": 0.0432,
+          "p99_ms": 0.0462,
+          "max_ms": 0.0935
+        },
+        "utterance_dispatch_wait": {
+          "count": 2,
+          "median_ms": 0.0352,
+          "p95_ms": 0.0324,
+          "p99_ms": 0.0324,
+          "max_ms": 0.038
+        },
+        "video_selection": {
+          "count": 2,
+          "median_ms": 0.0028,
+          "p95_ms": 0.0012,
+          "p99_ms": 0.0012,
+          "max_ms": 0.0044
+        },
+        "vlm_ttft": {
+          "count": 2,
+          "median_ms": 1458.0878,
+          "p95_ms": 1371.977,
+          "p99_ms": 1371.977,
+          "max_ms": 1544.1986
+        },
+        "vlm_first_sentence": {
+          "count": 2,
+          "median_ms": 1520.4319,
+          "p95_ms": 1417.1871,
+          "p99_ms": 1417.1871,
+          "max_ms": 1623.6766
+        },
+        "tts_synthesis_ttfb": {
+          "count": 1,
+          "median_ms": 683.9364,
+          "p95_ms": 683.9364,
+          "p99_ms": 683.9364,
+          "max_ms": 683.9364
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 1,
+          "median_ms": 2102.4068,
+          "p95_ms": 2102.4068,
+          "p99_ms": 2102.4068,
+          "max_ms": 2102.4068
+        },
+        "audio_ws_queue_wait": {
+          "count": 1,
+          "median_ms": 0.2019,
+          "p95_ms": 0.2019,
+          "p99_ms": 0.2019,
+          "max_ms": 0.2019
+        },
+        "ws_binary_send": {
+          "count": 1,
+          "median_ms": 0.0843,
+          "p95_ms": 0.0843,
+          "p99_ms": 0.0843,
+          "max_ms": 0.0843
+        }
+      }
+    },
+    {
+      "scenario": "D_live_gemini_vlm_0_frames",
+      "vlm_provider": "gemini",
+      "tts_provider": "piper",
+      "num_frames": 0,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": false,
+          "client_ttfab_ms": 1686.23,
+          "chunks": 11
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1530.15,
+          "chunks": 8
+        },
+        {
+          "turn": 3,
+          "cold": false,
+          "client_ttfab_ms": 1457.09,
+          "chunks": 8
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 3,
+        "median_ms": 1530.15,
+        "p95_ms": 1530.15,
+        "p99_ms": 1530.15,
+        "max_ms": 1686.23
+      },
+      "warm_ttfab": {
+        "count": 3,
+        "median_ms": 1530.15,
+        "p95_ms": 1530.15,
+        "p99_ms": 1530.15,
+        "max_ms": 1686.23
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 72,
+          "median_ms": 0.0251,
+          "p95_ms": 0.0739,
+          "p99_ms": 0.0945,
+          "max_ms": 0.1172
+        },
+        "utterance_dispatch_wait": {
+          "count": 3,
+          "median_ms": 0.0668,
+          "p95_ms": 0.0668,
+          "p99_ms": 0.0668,
+          "max_ms": 0.0999
+        },
+        "video_selection": {
+          "count": 3,
+          "median_ms": 0.0013,
+          "p95_ms": 0.0013,
+          "p99_ms": 0.0013,
+          "max_ms": 0.0018
+        },
+        "vlm_ttft": {
+          "count": 3,
+          "median_ms": 1394.1148,
+          "p95_ms": 1394.1148,
+          "p99_ms": 1394.1148,
+          "max_ms": 1584.4352
+        },
+        "vlm_first_sentence": {
+          "count": 3,
+          "median_ms": 1464.296,
+          "p95_ms": 1464.296,
+          "p99_ms": 1464.296,
+          "max_ms": 1585.146
+        },
+        "tts_synthesis_ttfb": {
+          "count": 3,
+          "median_ms": 48.6699,
+          "p95_ms": 48.6699,
+          "p99_ms": 48.6699,
+          "max_ms": 80.5135
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 3,
+          "median_ms": 1512.7555,
+          "p95_ms": 1512.7555,
+          "p99_ms": 1512.7555,
+          "max_ms": 1666.3865
+        },
+        "audio_ws_queue_wait": {
+          "count": 3,
+          "median_ms": 0.8865,
+          "p95_ms": 0.8865,
+          "p99_ms": 0.8865,
+          "max_ms": 2.5195
+        },
+        "ws_binary_send": {
+          "count": 3,
+          "median_ms": 0.0998,
+          "p95_ms": 0.0998,
+          "p99_ms": 0.0998,
+          "max_ms": 3.014
+        }
+      }
+    },
+    {
+      "scenario": "E_live_gemini_vlm_2_frames",
+      "vlm_provider": "gemini",
+      "tts_provider": "piper",
+      "num_frames": 2,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": false,
+          "client_ttfab_ms": 2185.44,
+          "chunks": 7
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1222.38,
+          "chunks": 9
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 2,
+        "median_ms": 1703.91,
+        "p95_ms": 1222.38,
+        "p99_ms": 1222.38,
+        "max_ms": 2185.44
+      },
+      "warm_ttfab": {
+        "count": 2,
+        "median_ms": 1703.91,
+        "p95_ms": 1222.38,
+        "p99_ms": 1222.38,
+        "max_ms": 2185.44
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 48,
+          "median_ms": 0.0114,
+          "p95_ms": 0.0245,
+          "p99_ms": 0.0319,
+          "max_ms": 0.0493
+        },
+        "utterance_dispatch_wait": {
+          "count": 2,
+          "median_ms": 0.0355,
+          "p95_ms": 0.0307,
+          "p99_ms": 0.0307,
+          "max_ms": 0.0403
+        },
+        "video_selection": {
+          "count": 2,
+          "median_ms": 0.0397,
+          "p95_ms": 0.0008,
+          "p99_ms": 0.0008,
+          "max_ms": 0.0785
+        },
+        "vlm_ttft": {
+          "count": 2,
+          "median_ms": 1606.4936,
+          "p95_ms": 1167.4673,
+          "p99_ms": 1167.4673,
+          "max_ms": 2045.5198
+        },
+        "vlm_first_sentence": {
+          "count": 2,
+          "median_ms": 1638.1407,
+          "p95_ms": 1168.0836,
+          "p99_ms": 1168.0836,
+          "max_ms": 2108.1978
+        },
+        "tts_synthesis_ttfb": {
+          "count": 2,
+          "median_ms": 59.3108,
+          "p95_ms": 48.8461,
+          "p99_ms": 48.8461,
+          "max_ms": 69.7755
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 2,
+          "median_ms": 1698.5785,
+          "p95_ms": 1217.4511,
+          "p99_ms": 1217.4511,
+          "max_ms": 2179.7059
+        },
+        "audio_ws_queue_wait": {
+          "count": 2,
+          "median_ms": 0.5451,
+          "p95_ms": 0.2686,
+          "p99_ms": 0.2686,
+          "max_ms": 0.8215
+        },
+        "ws_binary_send": {
+          "count": 2,
+          "median_ms": 0.1006,
+          "p95_ms": 0.0892,
+          "p99_ms": 0.0892,
+          "max_ms": 0.112
+        }
+      }
+    },
+    {
+      "scenario": "E_live_gemini_vlm_4_frames",
+      "vlm_provider": "gemini",
+      "tts_provider": "piper",
+      "num_frames": 4,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": false,
+          "client_ttfab_ms": 6231.52,
+          "chunks": 11
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 2468.85,
+          "chunks": 6
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 2,
+        "median_ms": 4350.19,
+        "p95_ms": 2468.85,
+        "p99_ms": 2468.85,
+        "max_ms": 6231.52
+      },
+      "warm_ttfab": {
+        "count": 2,
+        "median_ms": 4350.19,
+        "p95_ms": 2468.85,
+        "p99_ms": 2468.85,
+        "max_ms": 6231.52
+      },
+      "stage_metrics": {
+        "vad_inference": {
+          "count": 48,
+          "median_ms": 0.0115,
+          "p95_ms": 0.0346,
+          "p99_ms": 0.0462,
+          "max_ms": 0.0693
+        },
+        "utterance_dispatch_wait": {
+          "count": 2,
+          "median_ms": 0.0322,
+          "p95_ms": 0.028,
+          "p99_ms": 0.028,
+          "max_ms": 0.0365
+        },
+        "video_selection": {
+          "count": 2,
+          "median_ms": 0.056,
+          "p95_ms": 0.004,
+          "p99_ms": 0.004,
+          "max_ms": 0.1081
+        },
+        "vlm_ttft": {
+          "count": 2,
+          "median_ms": 4233.6288,
+          "p95_ms": 2396.5668,
+          "p99_ms": 2396.5668,
+          "max_ms": 6070.6907
+        },
+        "vlm_first_sentence": {
+          "count": 2,
+          "median_ms": 4265.1143,
+          "p95_ms": 2397.714,
+          "p99_ms": 2397.714,
+          "max_ms": 6132.5145
+        },
+        "tts_synthesis_ttfb": {
+          "count": 2,
+          "median_ms": 79.4904,
+          "p95_ms": 65.9963,
+          "p99_ms": 65.9963,
+          "max_ms": 92.9846
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 2,
+          "median_ms": 4345.3599,
+          "p95_ms": 2464.3672,
+          "p99_ms": 2464.3672,
+          "max_ms": 6226.3527
+        },
+        "audio_ws_queue_wait": {
+          "count": 2,
+          "median_ms": 0.3832,
+          "p95_ms": 0.2883,
+          "p99_ms": 0.2883,
+          "max_ms": 0.478
+        },
+        "ws_binary_send": {
+          "count": 2,
+          "median_ms": 0.1173,
+          "p95_ms": 0.0837,
+          "p99_ms": 0.0837,
+          "max_ms": 0.151
+        }
+      }
+    }
+  ]
+}

@@ -18,6 +18,7 @@ from app.inference.config import (
 )
 from app.inference.tts import (
     ElevenLabsTTSProvider,
+    GeminiTTSProvider,
     MockTTSProvider,
     TTSAudioChunk,
     TTSError,
@@ -32,6 +33,7 @@ from app.inference.tts import (
 from app.inference.vlm import (
     GeminiVLMProvider,
     MockVLMProvider,
+    ZaiVLMProvider,
     VLMChunk,
     VLMError,
     VLMImageInput,
@@ -52,6 +54,7 @@ __all__ = [
     "DEFAULT_BINARY_AUDIO_MAX_CHUNKS",
     "DEFAULT_BINARY_AUDIO_MAX_DURATION_MS",
     "ElevenLabsTTSProvider",
+    "GeminiTTSProvider",
     "GeminiVLMProvider",
     "InferenceConfig",
     "InferenceLimitsConfig",

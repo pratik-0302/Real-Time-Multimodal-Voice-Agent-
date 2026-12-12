@@ -5,7 +5,9 @@ import base64
 import json
 import os
 import sys
+import time
 from pathlib import Path
+import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -13,12 +15,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.inference.config import ProviderConfigError, TTSConfig
 from app.inference.tts import (
     ElevenLabsTTSProvider,
+    GeminiTTSProvider,
     MockTTSProvider,
+    PiperTTSProvider,
     TTSAudioChunk,
     TTSError,
     TTSRequest,
     TTSTimeoutError,
     TTSValidationError,
+    clear_piper_voice_cache,
     validate_tts_audio_params,
     validate_tts_chunk,
 )
@@ -390,5 +395,260 @@ def test_live_elevenlabs_tts_optional() -> None:
         chunks = [c async for c in provider.stream_audio(req)]
         assert any(not c.is_final and len(c.audio) > 0 for c in chunks)
         assert chunks[-1].is_final is True
+
+    asyncio.run(_run())
+
+
+def test_gemini_tts_provider_streaming_errors_and_cancellation() -> None:
+    pcm_chunk_a = base64.b64encode(b"\x01\x00\x02\x00").decode("ascii")
+    pcm_chunk_b = base64.b64encode(b"\x03\x00\x04\x00").decode("ascii")
+
+    class _FakeSSEResponse:
+        def __init__(self, lines: list[str], status_code: int = 200, err_body: str = "") -> None:
+            self._lines = lines
+            self.status_code = status_code
+            self._err_body = err_body
+            self.closed = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def aread(self) -> bytes:
+            return self._err_body.encode("utf-8")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+        async def aiter_lines(self):
+            for ln in self._lines:
+                yield ln
+
+    class _FakeBlockedSSEResponse(_FakeSSEResponse):
+        async def aiter_lines(self):
+            yield self._lines[0]
+            await asyncio.sleep(5.0)
+
+    class _FakeAsyncClient:
+        def __init__(self, resp_factory):
+            self._resp_factory = resp_factory
+
+        def stream(self, method: str, url: str, headers=None, json=None):
+            return self._resp_factory()
+
+        async def aclose(self) -> None:
+            return None
+
+    async def _run() -> None:
+        cfg = TTSConfig(provider="gemini", gemini_api_key="test-key")
+
+        # 1. Valid SSE streaming
+        ok_lines = [
+            "data: " + json.dumps({
+                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/l16; rate=24000; channels=1", "data": pcm_chunk_a}}]}}]
+            }),
+            "data: " + json.dumps({
+                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/l16; rate=24000; channels=1", "data": pcm_chunk_b}}]}}]
+            }),
+        ]
+        p_ok = GeminiTTSProvider(cfg, client=_FakeAsyncClient(lambda: _FakeSSEResponse(ok_lines)))
+        chunks = [c async for c in p_ok.stream_audio(TTSRequest("s1", "t1", "r1", _async_words("Hello")))]
+        assert len(chunks) == 3
+        assert chunks[0].audio == b"\x01\x00\x02\x00"
+        assert chunks[1].audio == b"\x03\x00\x04\x00"
+        assert chunks[2].is_final is True
+
+        # 2. Invalid Base64 raises TTSError
+        bad_b64_lines = [
+            "data: " + json.dumps({
+                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/l16; rate=24000; channels=1", "data": "!!bad!!"}}]}}]
+            }),
+        ]
+        p_b64 = GeminiTTSProvider(cfg, client=_FakeAsyncClient(lambda: _FakeSSEResponse(bad_b64_lines)))
+        with pytest.raises(TTSError, match="Invalid Base64"):
+            _ = [c async for c in p_b64.stream_audio(TTSRequest("s1", "t1", "r2", _async_words("Hello")))]
+
+        # 3. SSE error payload raises TTSError
+        err_lines = ["data: " + json.dumps({"error": {"message": "quota exceeded"}})]
+        p_err = GeminiTTSProvider(cfg, client=_FakeAsyncClient(lambda: _FakeSSEResponse(err_lines)))
+        with pytest.raises(TTSError, match="quota exceeded"):
+            _ = [c async for c in p_err.stream_audio(TTSRequest("s1", "t1", "r3", _async_words("Hello")))]
+
+        # 4. Timeout raises TTSTimeoutError
+        def _raise_timeout():
+            raise httpx.ReadTimeout("timed out")
+
+        p_to = GeminiTTSProvider(cfg, client=_FakeAsyncClient(_raise_timeout))
+        with pytest.raises(TTSTimeoutError):
+            _ = [c async for c in p_to.stream_audio(TTSRequest("s1", "t1", "r4", _async_words("Hello")))]
+
+        # 5. Mid-stream cancellation closes response promptly
+        blocked_stream = _FakeBlockedSSEResponse(ok_lines[:1])
+        p_cancel = GeminiTTSProvider(cfg, client=_FakeAsyncClient(lambda: blocked_stream))
+        cancel_ev = asyncio.Event()
+        seen = []
+        t0 = time.perf_counter()
+        async for ch in p_cancel.stream_audio(
+            TTSRequest("s1", "t1", "r5", _async_words("Hello"), cancel_event=cancel_ev)
+        ):
+            seen.append(ch)
+            cancel_ev.set()
+        assert len(seen) == 1
+        assert (time.perf_counter() - t0) < 0.3
+        assert blocked_stream.closed is True
+
+    asyncio.run(_run())
+
+
+@pytest.mark.skipif(
+    not (os.getenv("RUN_LIVE_TTS_TESTS") == "1" and os.getenv("GEMINI_API_KEY")),
+    reason="RUN_LIVE_TTS_TESTS=1 and GEMINI_API_KEY required for live Gemini TTS test",
+)
+def test_live_gemini_tts_optional() -> None:
+    async def _run() -> None:
+        cfg = TTSConfig(
+            provider="gemini",
+            gemini_api_key=os.environ["GEMINI_API_KEY"],
+            gemini_tts_model=os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"),
+            gemini_voice_name=os.getenv("GEMINI_TTS_VOICE", "Kore"),
+        )
+        provider = GeminiTTSProvider(cfg)
+        chunks = [c async for c in provider.stream_audio(TTSRequest("s1", "t1", "r-live-tts", _async_words("Hello.")))]
+        assert any(not c.is_final and len(c.audio) > 0 for c in chunks)
+        assert chunks[-1].is_final is True
+
+    asyncio.run(_run())
+
+
+def test_piper_tts_provider_offline_streaming_caching_errors_and_cancellation() -> None:
+    clear_piper_voice_cache()
+    load_calls = 0
+
+    class FakePiperChunk:
+        def __init__(self, pcm: bytes, sr: int = 22050, ch: int = 1) -> None:
+            self.audio_int16_bytes = pcm
+            self.sample_rate = sr
+            self.sample_channels = ch
+
+    class FakeVoice:
+        def __init__(self, delay_s: float = 0.0) -> None:
+            self.delay_s = delay_s
+
+        def synthesize(self, text: str):
+            if self.delay_s > 0:
+                time.sleep(self.delay_s)
+            yield FakePiperChunk(b"\x01\x00\x02\x00\x03\x00\x04\x00\x05\x00\x06\x00")
+
+    def fake_loader(model_path: str, config_path: str | None) -> FakeVoice:
+        nonlocal load_calls
+        load_calls += 1
+        return FakeVoice()
+
+    async def _run() -> None:
+        cfg = TTSConfig(
+            provider="piper",
+            piper_model_path="models/piper/fake.onnx",
+            piper_chunk_bytes=4,
+        )
+        provider = PiperTTSProvider(cfg, voice_loader=fake_loader)
+        assert load_calls == 0
+
+        chunks = [
+            c
+            async for c in provider.stream_audio(
+                TTSRequest("s1", "t1", "r1", _async_words("Hello", "world."))
+            )
+        ]
+        assert load_calls == 1
+        non_final = [c for c in chunks if not c.is_final]
+        assert len(non_final) == 6
+        assert all(len(c.audio) == 4 and c.sample_rate == 22050 and c.channels == 1 for c in non_final)
+        assert [c.seq for c in chunks] == list(range(7))
+        assert chunks[-1].is_final is True
+        assert chunks[-1].audio == b""
+
+        # Second utterance on the same provider reuses loaded voice without reloading
+        _ = [
+            c
+            async for c in provider.stream_audio(
+                TTSRequest("s1", "t2", "r2", _async_words("Second turn."))
+            )
+        ]
+        assert load_calls == 1
+
+        # Missing model raises TTSError gracefully
+        # Inject a fake Piper module so the default loader reaches filesystem
+        # validation without requiring the optional piper-tts distribution.
+        import sys
+        from types import SimpleNamespace
+
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setitem(sys.modules, "piper_tts", SimpleNamespace(PiperVoice=object()))
+        missing_provider = PiperTTSProvider(
+            TTSConfig(provider="piper", piper_model_path="/nonexistent/missing.onnx")
+        )
+        with pytest.raises(TTSError, match="not found"):
+            _ = [
+                c
+                async for c in missing_provider.stream_audio(
+                    TTSRequest("s1", "t3", "r3", _async_words("Test."))
+                )
+            ]
+        monkeypatch.undo()
+
+        # Mid-synthesis cancellation returns promptly without waiting for slow synthesis
+        slow_provider = PiperTTSProvider(cfg, voice_loader=lambda m, c: FakeVoice(delay_s=2.0))
+        cancel_ev = asyncio.Event()
+
+        async def _cancel_soon() -> None:
+            await asyncio.sleep(0.03)
+            cancel_ev.set()
+
+        t0 = time.perf_counter()
+        canceller = asyncio.create_task(_cancel_soon())
+        seen = [
+            c
+            async for c in slow_provider.stream_audio(
+                TTSRequest("s1", "t4", "r4", _async_words("Slow"), cancel_event=cancel_ev)
+            )
+        ]
+        await canceller
+        assert seen == []
+        assert (time.perf_counter() - t0) < 0.4
+
+    asyncio.run(_run())
+
+
+_PIPER_MODEL = Path(__file__).resolve().parents[1] / "models/piper/en_US-ljspeech-medium.onnx"
+
+
+@pytest.mark.skipif(
+    not (
+        os.getenv("RUN_LIVE_TTS_TESTS") == "1"
+        and _PIPER_MODEL.is_file()
+    ),
+    reason="RUN_LIVE_TTS_TESTS=1 and local Piper model required",
+)
+def test_live_piper_tts_optional() -> None:
+    clear_piper_voice_cache()
+
+    async def _run() -> None:
+        cfg = TTSConfig(
+            provider="piper",
+            piper_model_path=str(_PIPER_MODEL),
+            piper_chunk_bytes=8192,
+        )
+        provider = PiperTTSProvider(cfg)
+        chunks = [
+            c
+            async for c in provider.stream_audio(
+                TTSRequest("s1", "t1", "r-piper", _async_words("Hello from local Piper."))
+            )
+        ]
+        assert any(not c.is_final and len(c.audio) > 0 for c in chunks)
+        assert chunks[-1].is_final is True
+        assert chunks[-1].sample_rate == 22050
 
     asyncio.run(_run())

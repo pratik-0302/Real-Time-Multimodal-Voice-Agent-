@@ -1,0 +1,138 @@
+{
+  "direct_gemini": {
+    "model": "gemini-3.5-flash-lite",
+    "text": "The first image shows a red square in the center of a larger blue rectangle. The second image shows a yellow circle in the center of a larger green rectangle.",
+    "delta_count": 4,
+    "ttft_ms": 3161.17,
+    "total_ms": 3174.91,
+    "finish_reason": "STOP",
+    "usage": {
+      "prompt_tokens": 2244,
+      "candidates_tokens": 32,
+      "total_tokens": 2276
+    },
+    "midstream_cancel_chunks": 1,
+    "midstream_cancel_ms": 1850.94
+  },
+  "e2e_gemini_mock_tts": {
+    "turns": [
+      {
+        "turn": 1,
+        "selected_frames": 2,
+        "binary_audio_chunks": 2,
+        "vlm_text_preview": "The first image has a red square on a blue background, and the second image has a yellow circle on a green background.",
+        "usage": {
+          "prompt_tokens": 2241,
+          "candidates_tokens": 25,
+          "total_tokens": 2266
+        },
+        "client_ttfab_ms": 2226.36
+      },
+      {
+        "turn": 2,
+        "selected_frames": 0,
+        "binary_audio_chunks": 1,
+        "vlm_text_preview": "There's a black keyboard in front of you.",
+        "usage": {
+          "prompt_tokens": 117,
+          "candidates_tokens": 11,
+          "total_tokens": 128
+        },
+        "client_ttfab_ms": 1323.94
+      },
+      {
+        "turn": 3,
+        "selected_frames": 0,
+        "binary_audio_chunks": 4,
+        "vlm_text_preview": "I see a desk with a white keyboard, a mouse, a black and white mousepad, a yellow pen, and a book titled \"Design Patterns.\" There's also a tablet stand and some",
+        "usage": {
+          "prompt_tokens": 117,
+          "candidates_tokens": 43,
+          "total_tokens": 160
+        },
+        "client_ttfab_ms": 1160.52
+      },
+      {
+        "turn": 4,
+        "selected_frames": 0,
+        "binary_audio_chunks": 1,
+        "vlm_text_preview": "I see a keyboard.",
+        "usage": {
+          "prompt_tokens": 117,
+          "candidates_tokens": 5,
+          "total_tokens": 122
+        },
+        "client_ttfab_ms": 994.57
+      },
+      {
+        "turn": 5,
+        "selected_frames": 0,
+        "binary_audio_chunks": 1,
+        "vlm_text_preview": "I see a clear sky with a few clouds.",
+        "usage": {
+          "prompt_tokens": 117,
+          "candidates_tokens": 10,
+          "total_tokens": 127
+        },
+        "client_ttfab_ms": 1206.07
+      }
+    ],
+    "client_ttfab_summary": {
+      "count": 5,
+      "median_ms": 1206.07,
+      "p95_ms": 2045.88,
+      "p99_ms": 2190.27,
+      "max_ms": 2226.36,
+      "samples_ms": [
+        2226.36,
+        1323.94,
+        1160.52,
+        994.57,
+        1206.07
+      ]
+    },
+    "live_cancel_latency_ms": 5.31,
+    "session_metrics": {
+      "completed_utterances_count": 6,
+      "inference_turns_started": 6,
+      "inference_turns_completed": 5,
+      "inference_turns_cancelled": 1,
+      "inference_errors": 0,
+      "video_selection": {
+        "count": 6,
+        "median_ms": 0.0017,
+        "p95_ms": 0.0046,
+        "p99_ms": 0.0046,
+        "max_ms": 0.072
+      },
+      "vlm_ttft": {
+        "count": 5,
+        "median_ms": 1188.236,
+        "p95_ms": 1268.6452,
+        "p99_ms": 1268.6452,
+        "max_ms": 2212.5585
+      },
+      "vlm_total": {
+        "count": 5,
+        "median_ms": 1193.2905,
+        "p95_ms": 1323.5481,
+        "p99_ms": 1323.5481,
+        "max_ms": 2217.6228
+      },
+      "tts_ttfb": {
+        "count": 5,
+        "median_ms": 1185.6694,
+        "p95_ms": 1308.5026,
+        "p99_ms": 1308.5026,
+        "max_ms": 2209.6964
+      },
+      "pipeline_first_audio_enqueue": {
+        "count": 5,
+        "median_ms": 1190.8181,
+        "p95_ms": 1312.442,
+        "p99_ms": 1312.442,
+        "max_ms": 2214.2386
+      }
+    }
+  }
+}

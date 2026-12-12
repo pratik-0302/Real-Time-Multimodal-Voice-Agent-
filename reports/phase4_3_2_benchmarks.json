@@ -1,0 +1,252 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python": "3.13.7",
+  "moonshine_arch": "tiny_streaming",
+  "moonshine_cold_init_ms": 409.92,
+  "peak_rss_mb": 443.91,
+  "asr_cases": [
+    {
+      "case": "short_command",
+      "audio_duration_ms": 1091.3,
+      "first_partial_ms": 49.26,
+      "final_ms": 103.52,
+      "rtf": 0.0949,
+      "partials": 2,
+      "cancel_latency_ms": null,
+      "transcript": "Turned on the light."
+    },
+    {
+      "case": "long_command",
+      "audio_duration_ms": 7685.8,
+      "first_partial_ms": 21.9,
+      "final_ms": 994.42,
+      "rtf": 0.1294,
+      "partials": 15,
+      "cancel_latency_ms": null,
+      "transcript": "Can you describe the objects sitting on my wooden desk right next to the laptop and tell me what color? The coffee-mug is."
+    },
+    {
+      "case": "silence",
+      "audio_duration_ms": 1000.0,
+      "first_partial_ms": null,
+      "final_ms": 7.44,
+      "rtf": 0.0074,
+      "partials": 0,
+      "cancel_latency_ms": null,
+      "transcript": ""
+    },
+    {
+      "case": "background_noise",
+      "audio_duration_ms": 1000.0,
+      "first_partial_ms": null,
+      "final_ms": 7.08,
+      "rtf": 0.0071,
+      "partials": 0,
+      "cancel_latency_ms": null,
+      "transcript": ""
+    },
+    {
+      "case": "cancel_after_first_partial",
+      "audio_duration_ms": 7685.8,
+      "first_partial_ms": 23.41,
+      "final_ms": 23.49,
+      "rtf": 0.0031,
+      "partials": 1,
+      "cancel_latency_ms": 0.05,
+      "transcript": ""
+    }
+  ],
+  "asr_warm_5_turns": {
+    "turns": [
+      {
+        "case": "warm_1",
+        "audio_duration_ms": 1091.3,
+        "first_partial_ms": 22.8,
+        "final_ms": 85.26,
+        "rtf": 0.0781,
+        "partials": 2,
+        "cancel_latency_ms": null,
+        "transcript": "Turned on the light."
+      },
+      {
+        "case": "warm_2",
+        "audio_duration_ms": 1091.3,
+        "first_partial_ms": 27.76,
+        "final_ms": 84.83,
+        "rtf": 0.0777,
+        "partials": 2,
+        "cancel_latency_ms": null,
+        "transcript": "Turned on the light."
+      },
+      {
+        "case": "warm_3",
+        "audio_duration_ms": 1091.3,
+        "first_partial_ms": 20.62,
+        "final_ms": 75.46,
+        "rtf": 0.0691,
+        "partials": 2,
+        "cancel_latency_ms": null,
+        "transcript": "Turned on the light."
+      },
+      {
+        "case": "warm_4",
+        "audio_duration_ms": 1091.3,
+        "first_partial_ms": 20.91,
+        "final_ms": 84.74,
+        "rtf": 0.0776,
+        "partials": 2,
+        "cancel_latency_ms": null,
+        "transcript": "Turned on the light."
+      },
+      {
+        "case": "warm_5",
+        "audio_duration_ms": 1091.3,
+        "first_partial_ms": 24.67,
+        "final_ms": 132.44,
+        "rtf": 0.1214,
+        "partials": 2,
+        "cancel_latency_ms": null,
+        "transcript": "Turned on the light."
+      }
+    ],
+    "first_partial_summary": {
+      "count": 5,
+      "median_ms": 22.8,
+      "p95_ms": 27.76,
+      "p99_ms": 27.76,
+      "max_ms": 27.76
+    },
+    "final_summary": {
+      "count": 5,
+      "median_ms": 84.83,
+      "p95_ms": 132.44,
+      "p99_ms": 132.44,
+      "max_ms": 132.44
+    }
+  },
+  "pipeline_c_moonshine_gemini_piper": {
+    "scenario": "C_moonshine_asr_gemini_text_llm_piper_tts",
+    "turns": [
+      {
+        "turn": 1,
+        "cold": true,
+        "ttfab_ms": 2177.59
+      },
+      {
+        "turn": 2,
+        "cold": false,
+        "ttfab_ms": 5002.58
+      },
+      {
+        "turn": 3,
+        "cold": false,
+        "ttfab_ms": 5763.09
+      },
+      {
+        "turn": 4,
+        "cold": false,
+        "ttfab_ms": 1763.38
+      },
+      {
+        "turn": 5,
+        "cold": false,
+        "ttfab_ms": 2112.96
+      }
+    ],
+    "failures": [
+      {
+        "turn": 6,
+        "error": "Gemini TextLLM timed out after 15.0s"
+      }
+    ],
+    "warm_ttfab": {
+      "count": 4,
+      "median_ms": 3557.77,
+      "p95_ms": 5763.09,
+      "p99_ms": 5763.09,
+      "max_ms": 5763.09
+    },
+    "stage_metrics": {
+      "llm_ttft": {
+        "count": 5,
+        "median_ms": 1589.8515,
+        "p95_ms": 1788.9193,
+        "p99_ms": 1788.9193,
+        "max_ms": 5443.2785
+      },
+      "llm_first_sentence": {
+        "count": 5,
+        "median_ms": 1864.0075,
+        "p95_ms": 4794.4666,
+        "p99_ms": 4794.4666,
+        "max_ms": 5499.3965
+      },
+      "tts_synthesis_ttfb": {
+        "count": 5,
+        "median_ms": 141.9769,
+        "p95_ms": 180.5457,
+        "p99_ms": 180.5457,
+        "max_ms": 499.0637
+      },
+      "turn_stage_traces": [
+        {
+          "session_redacted": "session_87...",
+          "turn_id": "turn_001",
+          "pipeline_mode": "text_first",
+          "asr_first_partial_ms": 23,
+          "asr_final_ms": 83,
+          "llm_ttft_ms": 1589.851,
+          "first_enqueue_ms": 2177.492,
+          "visual_context_fresh": true
+        },
+        {
+          "session_redacted": "session_87...",
+          "turn_id": "turn_002",
+          "pipeline_mode": "text_first",
+          "asr_first_partial_ms": 67,
+          "asr_final_ms": 142,
+          "llm_ttft_ms": 1005.713,
+          "first_enqueue_ms": 5002.451,
+          "visual_context_fresh": true
+        },
+        {
+          "session_redacted": "session_87...",
+          "turn_id": "turn_003",
+          "pipeline_mode": "text_first",
+          "asr_first_partial_ms": 23,
+          "asr_final_ms": 82,
+          "llm_ttft_ms": 5443.279,
+          "first_enqueue_ms": 5762.961,
+          "visual_context_fresh": true
+        },
+        {
+          "session_redacted": "session_87...",
+          "turn_id": "turn_004",
+          "pipeline_mode": "text_first",
+          "asr_first_partial_ms": 73,
+          "asr_final_ms": 167,
+          "llm_ttft_ms": 1397.253,
+          "first_enqueue_ms": 1763.197,
+          "visual_context_fresh": true
+        },
+        {
+          "session_redacted": "session_87...",
+          "turn_id": "turn_005",
+          "pipeline_mode": "text_first",
+          "asr_first_partial_ms": 25,
+          "asr_final_ms": 106,
+          "llm_ttft_ms": 1788.919,
+          "first_enqueue_ms": 2112.841,
+          "visual_context_fresh": true
+        }
+      ]
+    }
+  },
+  "baselines": {
+    "A_persistent_gemini_vlm_piper_testclient_warm_ms": 1521.94,
+    "A_persistent_gemini_vlm_piper_chrome157_warm_ms": 4176.55,
+    "B_gemini_asr_gemini_llm_piper_warm_ms": 5166.73,
+    "D_openai_compatible_text_llm": "unconfigured (TEXT_LLM_API_KEY unset)"
+  }
+}

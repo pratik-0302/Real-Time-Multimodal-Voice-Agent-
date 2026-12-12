@@ -1,0 +1,46 @@
+{
+  "phase": "3.6",
+  "date": "2026-12-11",
+  "branch": "phase3-task2-integration",
+  "readiness_for_phase_4_2": "READY",
+  "summary": {
+    "critical": 0,
+    "high": 7,
+    "medium": 8,
+    "low": 6,
+    "fixed_count": 10,
+    "deferred_count": 11
+  },
+  "fixed_issues": [
+    "backend/app/main.py & session.py: Atomic audio_ws_active claim/release and guarded setup inside try/finally",
+    "backend/app/main.py: Guard non-dict JSON control messages on /ws/audio",
+    "backend/app/session.py: Cancel active inference_coordinator turn before session.reset() in delete_session()",
+    "backend/app/video/frame_signature.py: Catch Image.DecompressionBombError as FrameSignatureError",
+    "backend/app/audio/packet_parser.py: Preserve last_timestamp_us high-water mark on backwards timestamps",
+    "backend/app/inference/config.py: Validate max_tts_binary_payload_bytes > 0",
+    "backend/app/inference/tts.py: Shared per-loop/cache-key asyncio.Lock for Piper cold load",
+    "backend/app/inference/pipeline.py: Check playback.is_turn_valid() in _tts_consumer()",
+    "backend/app/main.py: Suppress WebSocketDisconnect/RuntimeError on writer_task await in finally",
+    "frontend/src/playback/streamingAudioPlayer.ts, audioCapture.ts, videoCapture.ts, App.tsx: Guard stale cancelTurn(turnId), flush overlapping startTurn, and clean up tracks/AudioContext/sockets on startup failure"
+  ],
+  "verification": {
+    "python_compileall": "passed",
+    "backend_offline_pytest": {
+      "passed": 92,
+      "failed": 0,
+      "skipped": 4,
+      "warnings": 9
+    },
+    "backend_live_piper_pytest": {
+      "passed": 6,
+      "failed": 0,
+      "deselected": 90
+    },
+    "frontend_tests": {
+      "passed": 14,
+      "failed": 0
+    },
+    "frontend_build": "passed (450ms)",
+    "git_diff_check": "passed"
+  }
+}

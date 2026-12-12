@@ -1,0 +1,270 @@
+{
+  "chrome_browser": "Chrome/157.0.8103.81",
+  "ui_start_test": {
+    "text": "Real-Time Multimodal Voice Agent (Phase 1)\nStart Session\nStop Session\n\nSession: session_97867b04052d\n\nEvents\n[2026-12-11T10:01:57.250Z] Session started: session_97867b04052d",
+    "hasError": false,
+    "errorText": null
+  },
+  "console_errors": [],
+  "browser_results": {
+    "audioContextState": "closed",
+    "audioContextSampleRate": 44100,
+    "audioContextOutputLatency": 0.045,
+    "audioContextBaseLatency": 0.005804988662131519,
+    "turns": [
+      {
+        "label": "1_short_static",
+        "selectedFrames": 1,
+        "vlmText": "The square is red.",
+        "usage": {
+          "prompt_tokens": 1148,
+          "candidates_tokens": 5,
+          "total_tokens": 1153
+        },
+        "binCount": 1,
+        "latency": {
+          "turnId": "turn_001",
+          "requestId": "cc4981e3-3089-4e32-b849-5bfbc9868daa",
+          "lastVoicedSampleMs": 1796,
+          "firstAudioReceivedMs": 10490.40000000596,
+          "firstAudioScheduledMs": 10491.59999999404,
+          "estimatedFirstAudibleMs": 10536.59999999404,
+          "ttfabRecvMs": 8694.40000000596,
+          "ttfapEstMs": 8740.59999999404,
+          "cancellationLatencyMs": null,
+          "outputLatencySource": "outputLatency"
+        }
+      },
+      {
+        "label": "2_long_changing",
+        "selectedFrames": 1,
+        "vlmText": "That's the flag of Palau: a yellow circle on a green field. The shape of the flag hasn't changed.",
+        "usage": {
+          "prompt_tokens": 1225,
+          "candidates_tokens": 26,
+          "total_tokens": 1251
+        },
+        "binCount": 3,
+        "latency": {
+          "turnId": "turn_002",
+          "requestId": "ec172d3f-74fb-4e23-b90a-27fbd77c0f6e",
+          "lastVoicedSampleMs": 6692,
+          "firstAudioReceivedMs": 17548.5,
+          "firstAudioScheduledMs": 17548.70000001788,
+          "estimatedFirstAudibleMs": 17593.70000001788,
+          "ttfabRecvMs": 10856.5,
+          "ttfapEstMs": 10901.700000017881,
+          "cancellationLatencyMs": null,
+          "outputLatencySource": "outputLatency"
+        }
+      },
+      {
+        "label": "3_seq",
+        "selectedFrames": 0,
+        "vlmText": "The square is red.",
+        "usage": {
+          "prompt_tokens": 88,
+          "candidates_tokens": 5,
+          "total_tokens": 93
+        },
+        "binCount": 2,
+        "latency": {
+          "turnId": "turn_003",
+          "requestId": "9fd39c5b-cd78-48b9-bcc4-609c1e1dc134",
+          "lastVoicedSampleMs": 8644,
+          "firstAudioReceivedMs": 23246,
+          "firstAudioScheduledMs": 23246.09999999404,
+          "estimatedFirstAudibleMs": 23291.09999999404,
+          "ttfabRecvMs": 14602,
+          "ttfapEstMs": 14647.09999999404,
+          "cancellationLatencyMs": null,
+          "outputLatencySource": "outputLatency"
+        }
+      },
+      {
+        "label": "4_seq",
+        "selectedFrames": 0,
+        "vlmText": "The square is green.",
+        "usage": {
+          "prompt_tokens": 88,
+          "candidates_tokens": 5,
+          "total_tokens": 93
+        },
+        "binCount": 2,
+        "latency": {
+          "turnId": "turn_004",
+          "requestId": "4be3d191-a509-4ee6-bdff-4171ce91215f",
+          "lastVoicedSampleMs": 10628,
+          "firstAudioReceivedMs": 24739.5,
+          "firstAudioScheduledMs": 24739.59999999404,
+          "estimatedFirstAudibleMs": 24784.59999999404,
+          "ttfabRecvMs": 14111.5,
+          "ttfapEstMs": 14156.59999999404,
+          "cancellationLatencyMs": null,
+          "outputLatencySource": "outputLatency"
+        }
+      },
+      {
+        "label": "5_seq",
+        "selectedFrames": 0,
+        "vlmText": "The square is red.",
+        "usage": {
+          "prompt_tokens": 88,
+          "candidates_tokens": 5,
+          "total_tokens": 93
+        },
+        "binCount": 2,
+        "latency": {
+          "turnId": "turn_005",
+          "requestId": "f36d8436-c359-46f2-96e5-f1bbb92049b8",
+          "lastVoicedSampleMs": 12612,
+          "firstAudioReceivedMs": 26059.90000000596,
+          "firstAudioScheduledMs": 26060,
+          "estimatedFirstAudibleMs": 26105,
+          "ttfabRecvMs": 13447.90000000596,
+          "ttfapEstMs": 13493,
+          "cancellationLatencyMs": null,
+          "outputLatencySource": "outputLatency"
+        }
+      }
+    ],
+    "genCancelResult": {
+      "cancelMs": 13.199999988079071,
+      "isPlayingAfterCancel": false
+    },
+    "playCancelResult": {
+      "interruptedTurnId": "turn_007",
+      "cancelMs": 2.0999999940395355,
+      "isPlayingAfterCancel": false,
+      "turnValidAfterCancel": false,
+      "staleRejected": true
+    },
+    "postCancelTurn": {
+      "label": "7_post_cancel",
+      "selectedFrames": 0,
+      "vlmText": "The square is yellow.",
+      "usage": {
+        "prompt_tokens": 88,
+        "candidates_tokens": 5,
+        "total_tokens": 93
+      },
+      "binCount": 1,
+      "latency": {
+        "turnId": "turn_008",
+        "requestId": "b25a9840-7881-432a-a935-8b44605604b8",
+        "lastVoicedSampleMs": 21444,
+        "firstAudioReceivedMs": 33436.70000001788,
+        "firstAudioScheduledMs": 33436.90000000596,
+        "estimatedFirstAudibleMs": 33481.90000000596,
+        "ttfabRecvMs": 11992.700000017881,
+        "ttfapEstMs": 12037.90000000596,
+        "cancellationLatencyMs": null,
+        "outputLatencySource": "outputLatency"
+      }
+    },
+    "sessionMetrics": {
+      "audio_packets_received": 676,
+      "audio_sequence_gaps": 0,
+      "audio_duplicates": 0,
+      "audio_out_of_order": 0,
+      "audio_non_monotonic_timestamps": 0,
+      "audio_overflow_count": 0,
+      "audio_queue_depth": 0,
+      "audio_max_queue_depth": 1,
+      "utterance_queue_depth": 0,
+      "utterance_max_queue_depth": 1,
+      "utterance_overflow_count": 0,
+      "utterance_hard_overflow_count": 0,
+      "completed_utterances_count": 8,
+      "outgoing_ws_queue_depth": 0,
+      "outgoing_ws_dropped_count": 0,
+      "critical_event_overflow_count": 0,
+      "consumer_error_count": 0,
+      "unexpected_consumer_exit_count": 0,
+      "video_frames_received": 2,
+      "video_frames_retained": 2,
+      "video_buffer_memory_bytes": 4791,
+      "video_frames_dropped": 0,
+      "video_redundant_frames_rejected": 0,
+      "video_stale_frames_evicted": 0,
+      "video_capacity_evictions": 0,
+      "video_memory_cap_evictions": 0,
+      "video_scene_changes_detected": 1,
+      "video_invalid_frames_rejected": 0,
+      "video_sequence_gaps": 0,
+      "video_non_monotonic_timestamps": 0,
+      "video_selection_calls": 8,
+      "video_selection_candidates_total": 2,
+      "video_frames_selected": 2,
+      "video_empty_selections": 6,
+      "speech_start_count": 8,
+      "speech_end_count": 8,
+      "short_utterances_rejected": 0,
+      "barge_in_count": 0,
+      "binary_audio_queue_depth": 0,
+      "binary_audio_queue_bytes": 0,
+      "binary_audio_backpressure_waits": 0,
+      "binary_audio_saturation_cancellations": 0,
+      "inference_turns_started": 8,
+      "inference_turns_completed": 6,
+      "inference_turns_cancelled": 2,
+      "inference_errors": 0,
+      "vad_inference": {
+        "count": 676,
+        "median_ms": 0.0123,
+        "p95_ms": 0.042,
+        "p99_ms": 0.0948,
+        "max_ms": 0.337
+      },
+      "audio_queue_wait": {
+        "count": 676,
+        "median_ms": 0.0309,
+        "p95_ms": 0.0824,
+        "p99_ms": 0.1688,
+        "max_ms": 0.6964
+      },
+      "video_signature_extraction": {
+        "count": 2,
+        "median_ms": 23.449,
+        "p95_ms": 0.4423,
+        "p99_ms": 0.4423,
+        "max_ms": 46.4557
+      },
+      "video_selection": {
+        "count": 8,
+        "median_ms": 0.0026,
+        "p95_ms": 0.0129,
+        "p99_ms": 0.0129,
+        "max_ms": 0.0133
+      },
+      "vlm_ttft": {
+        "count": 7,
+        "median_ms": 3306.6348,
+        "p95_ms": 5608.0603,
+        "p99_ms": 5608.0603,
+        "max_ms": 6935.4107
+      },
+      "vlm_total": {
+        "count": 7,
+        "median_ms": 3345.7598,
+        "p95_ms": 5611.4602,
+        "p99_ms": 5611.4602,
+        "max_ms": 7038.1192
+      },
+      "tts_ttfb": {
+        "count": 7,
+        "median_ms": 3290.232,
+        "p95_ms": 5605.059,
+        "p99_ms": 5605.059,
+        "max_ms": 6958.3758
+      },
+      "pipeline_first_audio_enqueue": {
+        "count": 7,
+        "median_ms": 3331.168,
+        "p95_ms": 5609.416,
+        "p99_ms": 5609.416,
+        "max_ms": 6963.1976
+      }
+    }
+  }
+}

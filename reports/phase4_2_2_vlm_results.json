@@ -1,0 +1,272 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python": "3.13.7",
+  "gemini_model": "gemini-3.5-flash-lite",
+  "piper_model": "en_US-ljspeech-medium.onnx",
+  "phase4_2_1_baseline_warm_ttfab_median_ms": 1662.53,
+  "phase4_2_1_baseline_vlm_ttft_median_ms": 1563.52,
+  "scenarios": [
+    {
+      "scenario": "persistent_1_frame_6_turns",
+      "num_frames": 1,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": true,
+          "client_ttfab_ms": 2041.24,
+          "chunks": 18
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1521.94,
+          "chunks": 9
+        },
+        {
+          "turn": 3,
+          "cold": false,
+          "client_ttfab_ms": 1484.09,
+          "chunks": 23
+        },
+        {
+          "turn": 4,
+          "cold": false,
+          "client_ttfab_ms": 1654.18,
+          "chunks": 11
+        },
+        {
+          "turn": 5,
+          "cold": false,
+          "client_ttfab_ms": 1515.19,
+          "chunks": 10
+        },
+        {
+          "turn": 6,
+          "cold": false,
+          "client_ttfab_ms": 1737.25,
+          "chunks": 10
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 6,
+        "median_ms": 1588.06,
+        "p95_ms": 2041.24,
+        "p99_ms": 2041.24,
+        "max_ms": 2041.24
+      },
+      "warm_ttfab": {
+        "count": 5,
+        "median_ms": 1521.94,
+        "p95_ms": 1737.25,
+        "p99_ms": 1737.25,
+        "max_ms": 1737.25
+      },
+      "stage_metrics": {
+        "vlm_ttft": {
+          "count": 6,
+          "median_ms": 1487.8238,
+          "p95_ms": 1606.7413,
+          "p99_ms": 1606.7413,
+          "max_ms": 1624.6524
+        },
+        "vlm_first_sentence": {
+          "count": 6,
+          "median_ms": 1534.4945,
+          "p95_ms": 1651.3707,
+          "p99_ms": 1651.3707,
+          "max_ms": 1662.4236
+        },
+        "tts_synthesis_ttfb": {
+          "count": 6,
+          "median_ms": 74.8696,
+          "p95_ms": 86.8807,
+          "p99_ms": 86.8807,
+          "max_ms": 373.1545
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 6,
+          "median_ms": 1582.762,
+          "p95_ms": 1732.8992,
+          "p99_ms": 1732.8992,
+          "max_ms": 2036.6273
+        },
+        "audio_ws_queue_wait": {
+          "count": 6,
+          "median_ms": 0.7899,
+          "p95_ms": 0.921,
+          "p99_ms": 0.921,
+          "max_ms": 0.9356
+        },
+        "ws_binary_send": {
+          "count": 6,
+          "median_ms": 0.0956,
+          "p95_ms": 0.1109,
+          "p99_ms": 0.1109,
+          "max_ms": 0.1256
+        }
+      }
+    },
+    {
+      "scenario": "persistent_0_frames_3_turns",
+      "num_frames": 0,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": true,
+          "client_ttfab_ms": 1763.67,
+          "chunks": 10
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1531.8,
+          "chunks": 11
+        },
+        {
+          "turn": 3,
+          "cold": false,
+          "client_ttfab_ms": 2016.67,
+          "chunks": 11
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 3,
+        "median_ms": 1763.67,
+        "p95_ms": 2016.67,
+        "p99_ms": 2016.67,
+        "max_ms": 2016.67
+      },
+      "warm_ttfab": {
+        "count": 2,
+        "median_ms": 1774.24,
+        "p95_ms": 2016.67,
+        "p99_ms": 2016.67,
+        "max_ms": 2016.67
+      },
+      "stage_metrics": {
+        "vlm_ttft": {
+          "count": 3,
+          "median_ms": 1716.2531,
+          "p95_ms": 1716.2531,
+          "p99_ms": 1716.2531,
+          "max_ms": 1871.2987
+        },
+        "vlm_first_sentence": {
+          "count": 3,
+          "median_ms": 1716.928,
+          "p95_ms": 1716.928,
+          "p99_ms": 1716.928,
+          "max_ms": 1958.8411
+        },
+        "tts_synthesis_ttfb": {
+          "count": 3,
+          "median_ms": 50.8823,
+          "p95_ms": 50.8823,
+          "p99_ms": 50.8823,
+          "max_ms": 97.5265
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 3,
+          "median_ms": 1759.3022,
+          "p95_ms": 1759.3022,
+          "p99_ms": 1759.3022,
+          "max_ms": 2011.0946
+        },
+        "audio_ws_queue_wait": {
+          "count": 3,
+          "median_ms": 0.9941,
+          "p95_ms": 0.9941,
+          "p99_ms": 0.9941,
+          "max_ms": 1.055
+        },
+        "ws_binary_send": {
+          "count": 3,
+          "median_ms": 0.1053,
+          "p95_ms": 0.1053,
+          "p99_ms": 0.1053,
+          "max_ms": 0.1155
+        }
+      }
+    },
+    {
+      "scenario": "persistent_2_frames_2_turns",
+      "num_frames": 2,
+      "turns": [
+        {
+          "turn": 1,
+          "cold": true,
+          "client_ttfab_ms": 1193.95,
+          "chunks": 13
+        },
+        {
+          "turn": 2,
+          "cold": false,
+          "client_ttfab_ms": 1184.46,
+          "chunks": 11
+        }
+      ],
+      "failures": [],
+      "all_ttfab": {
+        "count": 2,
+        "median_ms": 1189.2,
+        "p95_ms": 1193.95,
+        "p99_ms": 1193.95,
+        "max_ms": 1193.95
+      },
+      "warm_ttfab": {
+        "count": 1,
+        "median_ms": 1184.46,
+        "p95_ms": 1184.46,
+        "p99_ms": 1184.46,
+        "max_ms": 1184.46
+      },
+      "stage_metrics": {
+        "vlm_ttft": {
+          "count": 2,
+          "median_ms": 1133.0991,
+          "p95_ms": 1131.7755,
+          "p99_ms": 1131.7755,
+          "max_ms": 1134.4228
+        },
+        "vlm_first_sentence": {
+          "count": 2,
+          "median_ms": 1133.9818,
+          "p95_ms": 1132.8477,
+          "p99_ms": 1132.8477,
+          "max_ms": 1135.1159
+        },
+        "tts_synthesis_ttfb": {
+          "count": 2,
+          "median_ms": 49.7375,
+          "p95_ms": 46.2986,
+          "p99_ms": 46.2986,
+          "max_ms": 53.1763
+        },
+        "pipeline_first_audio_enqueue": {
+          "count": 2,
+          "median_ms": 1184.4563,
+          "p95_ms": 1179.8367,
+          "p99_ms": 1179.8367,
+          "max_ms": 1189.0758
+        },
+        "audio_ws_queue_wait": {
+          "count": 2,
+          "median_ms": 0.8843,
+          "p95_ms": 0.8223,
+          "p99_ms": 0.8223,
+          "max_ms": 0.9464
+        },
+        "ws_binary_send": {
+          "count": 2,
+          "median_ms": 0.0948,
+          "p95_ms": 0.0942,
+          "p99_ms": 0.0942,
+          "max_ms": 0.0954
+        }
+      }
+    }
+  ]
+}

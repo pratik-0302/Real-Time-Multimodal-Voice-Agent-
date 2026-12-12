@@ -2,9 +2,9 @@
  * Dedicated binary WebSocket client for audio chunks and speech/playback control events.
  */
 
-import { AudioChunkEvent } from "./audioCapture";
-import { createAudioPacket } from "./audioPacket";
-import { PlaybackStateController } from "../playback/playbackState";
+import type { AudioChunkEvent } from "./audioCapture.ts";
+import { createAudioPacket } from "./audioPacket.ts";
+import { PlaybackStateController } from "../playback/playbackState.ts";
 
 export type AudioServerEvent =
   | {
@@ -18,6 +18,12 @@ export type AudioServerEvent =
       session_id: string;
       timestamp_us: number;
       reason: string;
+    }
+  | {
+      type: "short_utterance_rejected";
+      session_id: string;
+      timestamp_us?: number;
+      duration_ms?: number;
     }
   | {
       type: "barge_in";
@@ -42,6 +48,88 @@ export type AudioServerEvent =
       type: "session_error";
       session_id: string;
       error: string;
+    }
+  | {
+      type: "inference_started";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      utterance_id: number;
+      last_voiced_timestamp_us: number;
+      selected_frames: number;
+      visual_payload_bytes: number;
+    }
+  | {
+      type: "vlm_text_delta";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      delta: string;
+      seq: number;
+    }
+  | {
+      type: "vlm_completed";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      text: string;
+    }
+  | {
+      type: "tts_started";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      encoding: string;
+      sample_rate: number;
+      channels: number;
+    }
+  | {
+      type: "tts_completed";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      total_chunks: number;
+    }
+  | {
+      type: "inference_cancelled";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      reason: string;
+    }
+  | {
+      type: "asr_partial";
+      session_id: string;
+      stream_id: string;
+      text: string;
+      seq: number;
+      is_final: boolean;
+    }
+  | {
+      type: "asr_final";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      text: string;
+      is_final: boolean;
+    }
+  | {
+      type: "inference_error";
+      session_id: string;
+      turn_id: string;
+      turn_seq: number;
+      request_id: string;
+      stage: string;
+      error_code?: string;
+      recoverable?: boolean;
+      retry_after_s?: number;
+      error: string;
     };
 
 export interface AudioSocketHandlers {
@@ -49,6 +137,7 @@ export interface AudioSocketHandlers {
   onClose?: (event: CloseEvent) => void;
   onError?: (event: Event) => void;
   onServerEvent?: (event: AudioServerEvent) => void;
+  onBinaryAudio?: (buffer: ArrayBuffer) => void;
 }
 
 export class AudioSocketClient {
@@ -57,25 +146,35 @@ export class AudioSocketClient {
   private readonly wsBaseUrl: string;
   private readonly playback: PlaybackStateController;
   private readonly handlers: AudioSocketHandlers;
+  private readonly authToken?: string;
 
   constructor(
     sessionId: string,
     wsBaseUrl: string,
     playback: PlaybackStateController,
-    handlers: AudioSocketHandlers = {}
+    handlers: AudioSocketHandlers = {},
+    authToken?: string
   ) {
     this.sessionId = sessionId;
     this.wsBaseUrl = wsBaseUrl.replace(/\/$/, "");
     this.playback = playback;
     this.handlers = handlers;
+    this.authToken = authToken;
   }
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${this.wsBaseUrl}/ws/audio/${this.sessionId}`);
+      let settled = false;
+      const tokenParam = this.authToken
+        ? `&token=${encodeURIComponent(this.authToken)}`
+        : "";
+      const ws = new WebSocket(
+        `${this.wsBaseUrl}/ws/audio/${this.sessionId}?inference=1${tokenParam}`
+      );
       ws.binaryType = "arraybuffer";
 
       ws.onopen = () => {
+        settled = true;
         this.ws = ws;
         this.handlers.onOpen?.();
         resolve();
@@ -83,7 +182,8 @@ export class AudioSocketClient {
 
       ws.onerror = (err) => {
         this.handlers.onError?.(err);
-        if (ws.readyState !== WebSocket.OPEN) {
+        if (!settled && ws.readyState !== WebSocket.OPEN) {
+          settled = true;
           reject(err);
         }
       };
@@ -91,9 +191,17 @@ export class AudioSocketClient {
       ws.onclose = (ev) => {
         this.ws = null;
         this.handlers.onClose?.(ev);
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Audio WebSocket closed before open (code=${ev.code})`));
+        }
       };
 
-      ws.onmessage = (msg: MessageEvent<string>) => {
+      ws.onmessage = (msg: MessageEvent<string | ArrayBuffer>) => {
+        if (msg.data instanceof ArrayBuffer) {
+          this.handlers.onBinaryAudio?.(msg.data);
+          return;
+        }
         if (typeof msg.data !== "string") {
           return;
         }
@@ -124,9 +232,10 @@ export class AudioSocketClient {
   }
 
   notifyPlaybackStarted(turnId: string): void {
-    if (!this.playback.markStarted(turnId)) {
+    if (!this.playback.isTurnValid(turnId)) {
       return;
     }
+    this.playback.markStarted(turnId);
     this.sendJson({
       type: "playback_started",
       session_id: this.sessionId,
@@ -143,9 +252,24 @@ export class AudioSocketClient {
     });
   }
 
+  notifyCameraState(enabled: boolean): void {
+    this.sendJson({
+      type: "camera_state",
+      session_id: this.sessionId,
+      enabled,
+    });
+  }
+
   close(): void {
-    this.ws?.close();
+    const sock = this.ws;
     this.ws = null;
+    if (sock) {
+      sock.onopen = null;
+      sock.onmessage = null;
+      sock.onerror = null;
+      sock.onclose = null;
+      sock.close();
+    }
   }
 
   private sendJson(payload: Record<string, unknown>): void {

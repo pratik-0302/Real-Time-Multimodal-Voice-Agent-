@@ -1,0 +1,84 @@
+{
+  "label": "Test 2: silero + small_streaming",
+  "health": {
+    "status": "ok",
+    "phase": "1",
+    "vad_mode": "silero",
+    "active_sessions": 0,
+    "prewarm_stats": {
+      "startup_prewarm_ms": 38479.44,
+      "asr_prewarmed": true,
+      "asr_init_ms": 38178.37,
+      "tts_prewarmed": true,
+      "tts_init_ms": 300.94,
+      "rss_before_mb": 86.28,
+      "rss_after_mb": 546.2
+    }
+  },
+  "server_ps": {
+    "pid": 83887,
+    "rss_mb": 469.16,
+    "cpu_pct": 41.3
+  },
+  "vad_metrics": {
+    "vad_inference": {
+      "count": 1134,
+      "median_ms": 0.2847,
+      "p95_ms": 0.672,
+      "p99_ms": 0.9593,
+      "max_ms": 26.1608
+    },
+    "speech_start_count": 12,
+    "speech_end_count": 12,
+    "short_utterances_rejected": 0,
+    "completed_utterances_count": 12
+  },
+  "asr_metrics": {
+    "wer_pct": 4.35,
+    "cer_pct": 2.9,
+    "asr_finalization_ms_median": 78.43,
+    "asr_finalization_ms_max": 130.01
+  },
+  "samples": [
+    {
+      "ref": "What is the color of my jacket right now?",
+      "hyp": "What is the color of my jacket right now?"
+    },
+    {
+      "ref": "Can you tell me how many fingers I am holding up?",
+      "hyp": "Can you tell me how many fingers I am holding up?"
+    },
+    {
+      "ref": "Briefly explain how neural voice activity detection works.",
+      "hyp": "Briefly explain how neural voice activity detection works."
+    },
+    {
+      "ref": "Remind me to check the oven in ten minutes.",
+      "hyp": "Remind me to check the other 10 minutes."
+    },
+    {
+      "ref": "What is on my desk next to the laptop?",
+      "hyp": "What is on my desk next to the laptop?"
+    },
+    {
+      "ref": "Please summarize the weather forecast for tomorrow morning.",
+      "hyp": "Please summarize the weather forecast for tomorrow morning."
+    },
+    {
+      "ref": "Turn off the living room lights and set an alarm for seven.",
+      "hyp": "Turn off the living room lights And set an alarm for 7."
+    },
+    {
+      "ref": "How far is the earth from the moon in kilometers?",
+      "hyp": "How far is the earth from the moon in kilometers?"
+    },
+    {
+      "ref": "Read the text written on the whiteboard behind me.",
+      "hyp": "Read the text written on the whiteboard behind me."
+    },
+    {
+      "ref": "Thank you, that answers my question completely.",
+      "hyp": "Thank you. That answers my question completely."
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "phase": "4.3.1",
+  "date": "2026-12-11",
+  "branch": "phase3-task2-integration",
+  "hardware": "Apple Silicon M1 (arm64), 8 GB RAM, CPU-only",
+  "configured_keys": {
+    "GEMINI_API_KEY": true,
+    "OPENAI_API_KEY": false,
+    "GROQ_API_KEY": false,
+    "CEREBRAS_API_KEY": false,
+    "DEEPGRAM_API_KEY": false,
+    "ELEVENLABS_API_KEY": false
+  },
+  "measured_providers": [
+    {
+      "name": "PersistentGeminiVLMProvider (gemini-3.5-flash-lite REST SSE) + PiperTTSProvider",
+      "measurement_type": "measured",
+      "connection_setup_ms": "one-time TCP/TLS (pooled keep-alive)",
+      "vlm_ttft_median_ms": 1487.82,
+      "testclient_warm_ttfab_median_ms": 1521.94,
+      "testclient_warm_ttfab_p95_ms": 1737.25,
+      "chrome157_warm_ttfab_median_ms": 4176.55,
+      "chrome157_warm_ttfab_p95_ms": 6709.4,
+      "failure_rate": 0.0,
+      "supports_audio": true,
+      "supports_video": true
+    },
+    {
+      "name": "GeminiTextLLMProvider (gemini-3.5-flash-lite text-only SSE)",
+      "measurement_type": "measured",
+      "cold_ttft_ms": 1566.9,
+      "warm_ttft_ms": [779.2, 892.0],
+      "supports_audio": false,
+      "supports_video": false
+    },
+    {
+      "name": "Gemini Live API (models/gemini-3.8-live, BidiGenerateContent)",
+      "measurement_type": "measured_probe",
+      "connect_ms": 301.22,
+      "setup_ms": 845.21,
+      "first_response_ms": null,
+      "error": "TimeoutError (>12000 ms)"
+    },
+    {
+      "name": "Gemini Live API (models/gemini-4-live, BidiGenerateContent)",
+      "measurement_type": "measured_probe",
+      "connect_ms": 151.37,
+      "setup_ms": 844.49,
+      "first_response_ms": null,
+      "error": "TimeoutError (>12000 ms)"
+    },
+    {
+      "name": "Gemini Live API (models/gemini-3.1-flash-live-preview, BidiGenerateContent)",
+      "measurement_type": "measured_probe",
+      "connect_ms": 650.53,
+      "setup_ms": 305.53,
+      "phase4_1_audio_only_ms": 1846.37,
+      "phase4_1_audio_jpeg_error": "TimeoutError (>15000 ms)"
+    },
+    {
+      "name": "Gemini Live API (models/gemini-2.5-flash-native-audio-latest, Phase 4.1)",
+      "measurement_type": "measured_historical",
+      "connect_ms": 235.3,
+      "setup_ms": 634.31,
+      "audio_only_first_ms": 4091.62,
+      "audio_jpeg_first_ms": 5818.65
+    }
+  ],
+  "researched_candidates_unconfigured": [
+    {
+      "name": "Moonshine Tiny Streaming ONNX (Local ASR)",
+      "measurement_type": "researched_estimate",
+      "model_size_mb": "26-34",
+      "ram_mb": "150-300",
+      "estimated_chunk_latency_ms": "~34",
+      "license": "MIT",
+      "cost": "$0 (local CPU)"
+    },
+    {
+      "name": "faster-whisper tiny.en (Local ASR)",
+      "measurement_type": "researched_estimate",
+      "model_size_mb": "39-75",
+      "ram_mb": "250-400",
+      "license": "MIT",
+      "cost": "$0 (local CPU)"
+    },
+    {
+      "name": "Groq LPU (Text LLM + Whisper)",
+      "measurement_type": "researched_estimate",
+      "estimated_ttft_ms": "400-600",
+      "pricing": "$0.05-$0.90 / 1M tokens; free tier with RPM/RPD caps (no card)"
+    },
+    {
+      "name": "Cerebras CS-3 (Text LLM)",
+      "measurement_type": "researched_estimate",
+      "throughput_tok_s": "1850-3000",
+      "pricing": "$0.35-$1.49 / 1M tokens; $5 trial credit (card required)"
+    },
+    {
+      "name": "OpenAI Realtime API (gpt-realtime-2.1 / mini)",
+      "measurement_type": "researched_estimate",
+      "pricing": "$10-$32 / 1M audio input tokens, $20-$64 / 1M audio output; no free tier"
+    }
+  ],
+  "phase4_3_2_recommendation": "Integrate Moonshine Tiny Streaming ONNX (local MIT ASR) + low-latency OpenAI-compatible streaming TextLLMProvider (e.g., Groq/Cerebras when key is supplied, with GeminiTextLLMProvider fallback) into the existing TextFirstInferenceCoordinator + VisualContextManager pipeline, while preserving PersistentGeminiVLMProvider as the default multimodal fallback."
+}

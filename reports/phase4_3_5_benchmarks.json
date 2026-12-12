@@ -1,0 +1,1185 @@
+{
+  "hardware": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.7",
+    "peak_rss_mb": 581.36
+  },
+  "scenarios": {
+    "A_batch_20": {
+      "label": "A_batch_moonshine_groq_qwen_piper",
+      "incremental": false,
+      "turns_attempted": 20,
+      "turns_succeeded": 20,
+      "ttfab_summary": {
+        "count": 20,
+        "median_ms": 461.27,
+        "p95_ms": 817.08,
+        "p95_note": "ok",
+        "max_ms": 817.08
+      },
+      "asr_finalization_summary": {
+        "count": 20,
+        "median_ms": 199.05,
+        "p95_ms": 474.63,
+        "p95_note": "ok",
+        "max_ms": 474.63
+      },
+      "llm_ttft_summary": {
+        "count": 20,
+        "median_ms": 144.69,
+        "p95_ms": 352.29,
+        "p95_note": "ok",
+        "max_ms": 352.29
+      },
+      "llm_first_sentence_summary": {
+        "count": 20,
+        "median_ms": 167.47,
+        "p95_ms": 364.71,
+        "p95_note": "ok",
+        "max_ms": 364.71
+      },
+      "tts_ttfb_summary": {
+        "count": 20,
+        "median_ms": 72.0,
+        "p95_ms": 284.67,
+        "p95_note": "ok",
+        "max_ms": 284.67
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "prompt": "Turn on the desk lamp.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 621.28,
+          "stages_ms": {
+            "asr_first_partial_ms": 48.33,
+            "asr_final_ms": 162.67,
+            "asr_finalization_ms": 162.67,
+            "asr_incremental": false,
+            "llm_ttft_ms": 352.29,
+            "llm_first_sentence_ms": 364.71,
+            "llm_total_ms": 387.41,
+            "tts_synthesis_ttfb_ms": 93.46,
+            "backend_first_enqueue_ms": 621.19
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "prompt": "What is next to the laptop?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 400.9,
+          "stages_ms": {
+            "asr_first_partial_ms": 26.71,
+            "asr_final_ms": 138.14,
+            "asr_finalization_ms": 138.14,
+            "asr_incremental": false,
+            "llm_ttft_ms": 136.4,
+            "llm_first_sentence_ms": 156.09,
+            "llm_total_ms": 176.48,
+            "tts_synthesis_ttfb_ms": 106.27,
+            "backend_first_enqueue_ms": 400.8
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "prompt": "Tell me a short fun fact about Mars.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 486.5,
+          "stages_ms": {
+            "asr_first_partial_ms": 27.66,
+            "asr_final_ms": 254.37,
+            "asr_finalization_ms": 254.37,
+            "asr_incremental": false,
+            "llm_ttft_ms": 146.52,
+            "llm_first_sentence_ms": 156.73,
+            "llm_total_ms": 195.93,
+            "tts_synthesis_ttfb_ms": 74.79,
+            "backend_first_enqueue_ms": 486.39
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "prompt": "How many objects are on the table?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 380.33,
+          "stages_ms": {
+            "asr_first_partial_ms": 29.54,
+            "asr_final_ms": 158.22,
+            "asr_finalization_ms": 158.22,
+            "asr_incremental": false,
+            "llm_ttft_ms": 144.45,
+            "llm_first_sentence_ms": 154.81,
+            "llm_total_ms": 176.45,
+            "tts_synthesis_ttfb_ms": 66.95,
+            "backend_first_enqueue_ms": 380.23
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "prompt": "What color is the notebook?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 362.85,
+          "stages_ms": {
+            "asr_first_partial_ms": 24.88,
+            "asr_final_ms": 140.76,
+            "asr_finalization_ms": 140.76,
+            "asr_incremental": false,
+            "llm_ttft_ms": 153.47,
+            "llm_first_sentence_ms": 167.32,
+            "llm_total_ms": 169.64,
+            "tts_synthesis_ttfb_ms": 54.38,
+            "backend_first_enqueue_ms": 362.76
+          }
+        },
+        {
+          "turn": 6,
+          "ok": true,
+          "prompt": "Give me one tip to stay focused while studying.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 476.72,
+          "stages_ms": {
+            "asr_first_partial_ms": 31.58,
+            "asr_final_ms": 243.93,
+            "asr_finalization_ms": 243.93,
+            "asr_incremental": false,
+            "llm_ttft_ms": 152.97,
+            "llm_first_sentence_ms": 167.62,
+            "llm_total_ms": 227.48,
+            "tts_synthesis_ttfb_ms": 64.73,
+            "backend_first_enqueue_ms": 476.63
+          }
+        },
+        {
+          "turn": 7,
+          "ok": true,
+          "prompt": "Is the room well lit right now?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 445.83,
+          "stages_ms": {
+            "asr_first_partial_ms": 28.15,
+            "asr_final_ms": 176.47,
+            "asr_finalization_ms": 176.47,
+            "asr_incremental": false,
+            "llm_ttft_ms": 144.94,
+            "llm_first_sentence_ms": 171.92,
+            "llm_total_ms": 175.05,
+            "tts_synthesis_ttfb_ms": 97.03,
+            "backend_first_enqueue_ms": 445.74
+          }
+        },
+        {
+          "turn": 8,
+          "ok": true,
+          "prompt": "What plant is near the window?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 427.81,
+          "stages_ms": {
+            "asr_first_partial_ms": 23.76,
+            "asr_final_ms": 136.81,
+            "asr_finalization_ms": 136.81,
+            "asr_incremental": false,
+            "llm_ttft_ms": 132.4,
+            "llm_first_sentence_ms": 197.67,
+            "llm_total_ms": 237.38,
+            "tts_synthesis_ttfb_ms": 92.92,
+            "backend_first_enqueue_ms": 427.73
+          }
+        },
+        {
+          "turn": 9,
+          "ok": true,
+          "prompt": "Explain briefly why the sky looks blue during the day.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 582.27,
+          "stages_ms": {
+            "asr_first_partial_ms": 31.21,
+            "asr_final_ms": 358.65,
+            "asr_finalization_ms": 358.65,
+            "asr_incremental": false,
+            "llm_ttft_ms": 132.85,
+            "llm_first_sentence_ms": 141.52,
+            "llm_total_ms": 195.69,
+            "tts_synthesis_ttfb_ms": 81.66,
+            "backend_first_enqueue_ms": 582.16
+          }
+        },
+        {
+          "turn": 10,
+          "ok": true,
+          "prompt": "Say goodbye briefly.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 307.17,
+          "stages_ms": {
+            "asr_first_partial_ms": 29.08,
+            "asr_final_ms": 129.04,
+            "asr_finalization_ms": 129.04,
+            "asr_incremental": false,
+            "llm_ttft_ms": 145.69,
+            "llm_first_sentence_ms": 157.59,
+            "llm_total_ms": 174.97,
+            "tts_synthesis_ttfb_ms": 20.1,
+            "backend_first_enqueue_ms": 307.08
+          }
+        },
+        {
+          "turn": 11,
+          "ok": true,
+          "prompt": "What is the capital of France?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 371.75,
+          "stages_ms": {
+            "asr_first_partial_ms": 21.72,
+            "asr_final_ms": 156.58,
+            "asr_finalization_ms": 156.58,
+            "asr_incremental": false,
+            "llm_ttft_ms": 137.2,
+            "llm_first_sentence_ms": 146.72,
+            "llm_total_ms": 152.35,
+            "tts_synthesis_ttfb_ms": 68.06,
+            "backend_first_enqueue_ms": 371.66
+          }
+        },
+        {
+          "turn": 12,
+          "ok": true,
+          "prompt": "Name two planets smaller than Earth.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 433.61,
+          "stages_ms": {
+            "asr_first_partial_ms": 23.38,
+            "asr_final_ms": 214.72,
+            "asr_finalization_ms": 214.72,
+            "asr_incremental": false,
+            "llm_ttft_ms": 125.48,
+            "llm_first_sentence_ms": 133.99,
+            "llm_total_ms": 141.75,
+            "tts_synthesis_ttfb_ms": 84.51,
+            "backend_first_enqueue_ms": 433.53
+          }
+        },
+        {
+          "turn": 13,
+          "ok": true,
+          "prompt": "How does a microwave heat food so quickly?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 817.08,
+          "stages_ms": {
+            "asr_first_partial_ms": 25.76,
+            "asr_final_ms": 376.93,
+            "asr_finalization_ms": 376.93,
+            "asr_incremental": false,
+            "llm_ttft_ms": 137.41,
+            "llm_first_sentence_ms": 155.03,
+            "llm_total_ms": 264.03,
+            "tts_synthesis_ttfb_ms": 284.67,
+            "backend_first_enqueue_ms": 816.98
+          }
+        },
+        {
+          "turn": 14,
+          "ok": true,
+          "prompt": "What is the fastest land animal?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 482.8,
+          "stages_ms": {
+            "asr_first_partial_ms": 32.6,
+            "asr_final_ms": 222.8,
+            "asr_finalization_ms": 222.8,
+            "asr_incremental": false,
+            "llm_ttft_ms": 180.91,
+            "llm_first_sentence_ms": 198.94,
+            "llm_total_ms": 231.25,
+            "tts_synthesis_ttfb_ms": 60.7,
+            "backend_first_enqueue_ms": 482.69
+          }
+        },
+        {
+          "turn": 15,
+          "ok": true,
+          "prompt": "Give me a quick two-sentence summary of photosynthesis.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 657.15,
+          "stages_ms": {
+            "asr_first_partial_ms": 29.79,
+            "asr_final_ms": 383.81,
+            "asr_finalization_ms": 383.81,
+            "asr_incremental": false,
+            "llm_ttft_ms": 119.81,
+            "llm_first_sentence_ms": 189.58,
+            "llm_total_ms": 221.04,
+            "tts_synthesis_ttfb_ms": 83.4,
+            "backend_first_enqueue_ms": 657.03
+          }
+        },
+        {
+          "turn": 16,
+          "ok": true,
+          "prompt": "Remind me what color the notebook was earlier.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 484.34,
+          "stages_ms": {
+            "asr_first_partial_ms": 23.51,
+            "asr_final_ms": 253.56,
+            "asr_finalization_ms": 253.56,
+            "asr_incremental": false,
+            "llm_ttft_ms": 134.27,
+            "llm_first_sentence_ms": 186.24,
+            "llm_total_ms": 188.47,
+            "tts_synthesis_ttfb_ms": 44.13,
+            "backend_first_enqueue_ms": 484.25
+          }
+        },
+        {
+          "turn": 17,
+          "ok": true,
+          "prompt": "What should I drink to stay hydrated?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 421.06,
+          "stages_ms": {
+            "asr_first_partial_ms": 23.23,
+            "asr_final_ms": 183.38,
+            "asr_finalization_ms": 183.38,
+            "asr_incremental": false,
+            "llm_ttft_ms": 167.27,
+            "llm_first_sentence_ms": 168.04,
+            "llm_total_ms": 175.57,
+            "tts_synthesis_ttfb_ms": 69.22,
+            "backend_first_enqueue_ms": 420.98
+          }
+        },
+        {
+          "turn": 18,
+          "ok": true,
+          "prompt": "Count from one to five quickly.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 415.97,
+          "stages_ms": {
+            "asr_first_partial_ms": 27.39,
+            "asr_final_ms": 181.17,
+            "asr_finalization_ms": 181.17,
+            "asr_incremental": false,
+            "llm_ttft_ms": 176.77,
+            "llm_first_sentence_ms": 177.58,
+            "llm_total_ms": 180.8,
+            "tts_synthesis_ttfb_ms": 56.8,
+            "backend_first_enqueue_ms": 415.86
+          }
+        },
+        {
+          "turn": 19,
+          "ok": true,
+          "prompt": "Why do leaves change color in autumn?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 532.18,
+          "stages_ms": {
+            "asr_first_partial_ms": 56.41,
+            "asr_final_ms": 258.09,
+            "asr_finalization_ms": 258.09,
+            "asr_incremental": false,
+            "llm_ttft_ms": 162.03,
+            "llm_first_sentence_ms": 183.5,
+            "llm_total_ms": 247.16,
+            "tts_synthesis_ttfb_ms": 89.99,
+            "backend_first_enqueue_ms": 532.06
+          }
+        },
+        {
+          "turn": 20,
+          "ok": true,
+          "prompt": "Thank you, wrap up in one short sentence.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 669.3,
+          "stages_ms": {
+            "asr_first_partial_ms": 221.88,
+            "asr_final_ms": 474.63,
+            "asr_finalization_ms": 474.63,
+            "asr_incremental": false,
+            "llm_ttft_ms": 136.25,
+            "llm_first_sentence_ms": 142.03,
+            "llm_total_ms": 157.46,
+            "tts_synthesis_ttfb_ms": 52.04,
+            "backend_first_enqueue_ms": 669.13
+          }
+        }
+      ]
+    },
+    "B_incremental_20": {
+      "label": "B_incremental_moonshine_groq_qwen_piper",
+      "incremental": true,
+      "turns_attempted": 20,
+      "turns_succeeded": 14,
+      "ttfab_summary": {
+        "count": 14,
+        "median_ms": 323.99,
+        "p95_ms": 922.06,
+        "p95_note": "ok",
+        "max_ms": 922.06
+      },
+      "asr_finalization_summary": {
+        "count": 14,
+        "median_ms": 34.39,
+        "p95_ms": 60.32,
+        "p95_note": "ok",
+        "max_ms": 60.32
+      },
+      "llm_ttft_summary": {
+        "count": 14,
+        "median_ms": 174.78,
+        "p95_ms": 792.65,
+        "p95_note": "ok",
+        "max_ms": 792.65
+      },
+      "llm_first_sentence_summary": {
+        "count": 14,
+        "median_ms": 176.44,
+        "p95_ms": 793.56,
+        "p95_note": "ok",
+        "max_ms": 793.56
+      },
+      "tts_ttfb_summary": {
+        "count": 14,
+        "median_ms": 84.88,
+        "p95_ms": 123.99,
+        "p95_note": "ok",
+        "max_ms": 123.99
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "prompt": "Turn on the desk lamp.",
+          "transcript": "Turn on the desk plan.",
+          "partials_count": 0,
+          "ttfab_ms": 323.82,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 36.2,
+            "asr_finalization_ms": 36.2,
+            "asr_incremental": true,
+            "llm_ttft_ms": 172.94,
+            "llm_first_sentence_ms": 173.78,
+            "llm_total_ms": 182.22,
+            "tts_synthesis_ttfb_ms": 113.34,
+            "backend_first_enqueue_ms": 323.7
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "prompt": "What is next to the laptop?",
+          "transcript": "What is next to the laptop?",
+          "partials_count": 0,
+          "ttfab_ms": 322.87,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 31.64,
+            "asr_finalization_ms": 31.64,
+            "asr_incremental": true,
+            "llm_ttft_ms": 166.11,
+            "llm_first_sentence_ms": 166.95,
+            "llm_total_ms": 174.96,
+            "tts_synthesis_ttfb_ms": 123.99,
+            "backend_first_enqueue_ms": 322.75
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "prompt": "Tell me a short fun fact about Mars.",
+          "transcript": "Tell me a short fun fact about Mars.",
+          "partials_count": 0,
+          "ttfab_ms": 560.34,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 33.58,
+            "asr_finalization_ms": 33.58,
+            "asr_incremental": true,
+            "llm_ttft_ms": 402.62,
+            "llm_first_sentence_ms": 403.68,
+            "llm_total_ms": 492.7,
+            "tts_synthesis_ttfb_ms": 122.5,
+            "backend_first_enqueue_ms": 560.24
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "prompt": "How many objects are on the table?",
+          "transcript": "How many objects are on the table?",
+          "partials_count": 0,
+          "ttfab_ms": 922.06,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 45.71,
+            "asr_finalization_ms": 45.71,
+            "asr_incremental": true,
+            "llm_ttft_ms": 792.65,
+            "llm_first_sentence_ms": 793.56,
+            "llm_total_ms": 800.13,
+            "tts_synthesis_ttfb_ms": 82.06,
+            "backend_first_enqueue_ms": 921.62
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "prompt": "What color is the notebook?",
+          "transcript": "What color is the notebook?",
+          "partials_count": 0,
+          "ttfab_ms": 263.97,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 35.92,
+            "asr_finalization_ms": 35.92,
+            "asr_incremental": true,
+            "llm_ttft_ms": 176.63,
+            "llm_first_sentence_ms": 177.2,
+            "llm_total_ms": 179.37,
+            "tts_synthesis_ttfb_ms": 50.48,
+            "backend_first_enqueue_ms": 263.78
+          }
+        },
+        {
+          "turn": 6,
+          "ok": true,
+          "prompt": "Give me one tip to stay focused while studying.",
+          "transcript": "Give me one tip to stay focused while studying.",
+          "partials_count": 0,
+          "ttfab_ms": 373.91,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 25.75,
+            "asr_finalization_ms": 25.75,
+            "asr_incremental": true,
+            "llm_ttft_ms": 264.19,
+            "llm_first_sentence_ms": 265.65,
+            "llm_total_ms": 276.09,
+            "tts_synthesis_ttfb_ms": 82.01,
+            "backend_first_enqueue_ms": 373.81
+          }
+        },
+        {
+          "turn": 7,
+          "ok": true,
+          "prompt": "Is the room well lit right now?",
+          "transcript": "Is the room well lit right now?",
+          "partials_count": 0,
+          "ttfab_ms": 288.0,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 58.18,
+            "asr_finalization_ms": 58.18,
+            "asr_incremental": true,
+            "llm_ttft_ms": 118.5,
+            "llm_first_sentence_ms": 137.54,
+            "llm_total_ms": 140.3,
+            "tts_synthesis_ttfb_ms": 91.92,
+            "backend_first_enqueue_ms": 287.68
+          }
+        },
+        {
+          "turn": 8,
+          "ok": true,
+          "prompt": "What plant is near the window?",
+          "transcript": "What plant is near the window?",
+          "partials_count": 0,
+          "ttfab_ms": 557.82,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 31.63,
+            "asr_finalization_ms": 31.63,
+            "asr_incremental": true,
+            "llm_ttft_ms": 444.65,
+            "llm_first_sentence_ms": 459.08,
+            "llm_total_ms": 492.38,
+            "tts_synthesis_ttfb_ms": 66.77,
+            "backend_first_enqueue_ms": 557.71
+          }
+        },
+        {
+          "turn": 9,
+          "ok": true,
+          "prompt": "Explain briefly why the sky looks blue during the day.",
+          "transcript": "Explain briefly why the sky looks blue during the day.",
+          "partials_count": 0,
+          "ttfab_ms": 324.16,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 60.32,
+            "asr_finalization_ms": 60.32,
+            "asr_incremental": true,
+            "llm_ttft_ms": 150.43,
+            "llm_first_sentence_ms": 175.69,
+            "llm_total_ms": 217.13,
+            "tts_synthesis_ttfb_ms": 87.69,
+            "backend_first_enqueue_ms": 323.99
+          }
+        },
+        {
+          "turn": 10,
+          "ok": true,
+          "prompt": "Say goodbye briefly.",
+          "transcript": "Say goodbye briefly.",
+          "partials_count": 0,
+          "ttfab_ms": 185.88,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 21.91,
+            "asr_finalization_ms": 21.91,
+            "asr_incremental": true,
+            "llm_ttft_ms": 127.52,
+            "llm_first_sentence_ms": 134.7,
+            "llm_total_ms": 138.3,
+            "tts_synthesis_ttfb_ms": 28.73,
+            "backend_first_enqueue_ms": 183.22
+          }
+        },
+        {
+          "turn": 11,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 12,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 13,
+          "ok": true,
+          "prompt": "How does a microwave heat food so quickly?",
+          "transcript": "How does a microwave heat food so quickly?",
+          "partials_count": 0,
+          "ttfab_ms": 401.55,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 32.54,
+            "asr_finalization_ms": 32.54,
+            "asr_incremental": true,
+            "llm_ttft_ms": 274.8,
+            "llm_first_sentence_ms": 275.67,
+            "llm_total_ms": 349.57,
+            "tts_synthesis_ttfb_ms": 92.38,
+            "backend_first_enqueue_ms": 401.43
+          }
+        },
+        {
+          "turn": 14,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 15,
+          "ok": true,
+          "prompt": "Give me a quick two-sentence summary of photosynthesis.",
+          "transcript": "Give me a quick two-sentence summary of photosynthesis.",
+          "partials_count": 0,
+          "ttfab_ms": 298.53,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 35.21,
+            "asr_finalization_ms": 35.21,
+            "asr_incremental": true,
+            "llm_ttft_ms": 155.59,
+            "llm_first_sentence_ms": 158.45,
+            "llm_total_ms": 238.24,
+            "tts_synthesis_ttfb_ms": 104.2,
+            "backend_first_enqueue_ms": 298.41
+          }
+        },
+        {
+          "turn": 16,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 17,
+          "ok": true,
+          "prompt": "What should I drink to stay hydrated?",
+          "transcript": "What should I drink to stay hydrated?",
+          "partials_count": 0,
+          "ttfab_ms": 241.4,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 42.24,
+            "asr_finalization_ms": 42.24,
+            "asr_incremental": true,
+            "llm_ttft_ms": 123.61,
+            "llm_first_sentence_ms": 145.92,
+            "llm_total_ms": 181.25,
+            "tts_synthesis_ttfb_ms": 52.83,
+            "backend_first_enqueue_ms": 241.25
+          }
+        },
+        {
+          "turn": 18,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 19,
+          "ok": false,
+          "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg"
+        },
+        {
+          "turn": 20,
+          "ok": true,
+          "prompt": "Thank you, wrap up in one short sentence.",
+          "transcript": "Thank you, wrap up in one short sentence.",
+          "partials_count": 0,
+          "ttfab_ms": 399.34,
+          "stages_ms": {
+            "asr_first_partial_ms": 0,
+            "asr_final_ms": 27.92,
+            "asr_finalization_ms": 27.92,
+            "asr_incremental": true,
+            "llm_ttft_ms": 302.44,
+            "llm_first_sentence_ms": 323.33,
+            "llm_total_ms": 348.92,
+            "tts_synthesis_ttfb_ms": 47.47,
+            "backend_first_enqueue_ms": 399.18
+          }
+        }
+      ]
+    },
+    "C_mock_local_5": {
+      "label": "C_mock_asr_mock_llm_piper",
+      "incremental": false,
+      "turns_attempted": 5,
+      "turns_succeeded": 5,
+      "ttfab_summary": {
+        "count": 5,
+        "median_ms": 84.92,
+        "p95_ms": 130.44,
+        "p95_note": "ok",
+        "max_ms": 130.44
+      },
+      "asr_finalization_summary": {
+        "count": 5,
+        "median_ms": 0.02,
+        "p95_ms": 0.04,
+        "p95_note": "ok",
+        "max_ms": 0.04
+      },
+      "llm_ttft_summary": {
+        "count": 5,
+        "median_ms": 0.01,
+        "p95_ms": 0.01,
+        "p95_note": "ok",
+        "max_ms": 0.01
+      },
+      "llm_first_sentence_summary": {
+        "count": 5,
+        "median_ms": 0.03,
+        "p95_ms": 0.04,
+        "p95_note": "ok",
+        "max_ms": 0.04
+      },
+      "tts_ttfb_summary": {
+        "count": 5,
+        "median_ms": 84.63,
+        "p95_ms": 130.15,
+        "p95_note": "ok",
+        "max_ms": 130.15
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "ok": true,
+          "prompt": "Turn on the desk lamp.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 84.92,
+          "stages_ms": {
+            "asr_first_partial_ms": 0.03,
+            "asr_final_ms": 0.04,
+            "asr_finalization_ms": 0.04,
+            "asr_incremental": false,
+            "llm_ttft_ms": 0.01,
+            "llm_first_sentence_ms": 0.03,
+            "llm_total_ms": 0.05,
+            "tts_synthesis_ttfb_ms": 84.63,
+            "backend_first_enqueue_ms": 84.83
+          }
+        },
+        {
+          "turn": 2,
+          "ok": true,
+          "prompt": "What is next to the laptop?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 130.44,
+          "stages_ms": {
+            "asr_first_partial_ms": 0.02,
+            "asr_final_ms": 0.02,
+            "asr_finalization_ms": 0.02,
+            "asr_incremental": false,
+            "llm_ttft_ms": 0.01,
+            "llm_first_sentence_ms": 0.03,
+            "llm_total_ms": 0.05,
+            "tts_synthesis_ttfb_ms": 130.15,
+            "backend_first_enqueue_ms": 130.34
+          }
+        },
+        {
+          "turn": 3,
+          "ok": true,
+          "prompt": "Tell me a short fun fact about Mars.",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 87.33,
+          "stages_ms": {
+            "asr_first_partial_ms": 0.02,
+            "asr_final_ms": 0.02,
+            "asr_finalization_ms": 0.02,
+            "asr_incremental": false,
+            "llm_ttft_ms": 0.01,
+            "llm_first_sentence_ms": 0.03,
+            "llm_total_ms": 0.04,
+            "tts_synthesis_ttfb_ms": 87.02,
+            "backend_first_enqueue_ms": 87.24
+          }
+        },
+        {
+          "turn": 4,
+          "ok": true,
+          "prompt": "How many objects are on the table?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 83.2,
+          "stages_ms": {
+            "asr_first_partial_ms": 0.02,
+            "asr_final_ms": 0.02,
+            "asr_finalization_ms": 0.02,
+            "asr_incremental": false,
+            "llm_ttft_ms": 0.01,
+            "llm_first_sentence_ms": 0.04,
+            "llm_total_ms": 0.05,
+            "tts_synthesis_ttfb_ms": 82.91,
+            "backend_first_enqueue_ms": 83.1
+          }
+        },
+        {
+          "turn": 5,
+          "ok": true,
+          "prompt": "What color is the notebook?",
+          "transcript": "",
+          "partials_count": 0,
+          "ttfab_ms": 84.05,
+          "stages_ms": {
+            "asr_first_partial_ms": 0.01,
+            "asr_final_ms": 0.02,
+            "asr_finalization_ms": 0.02,
+            "asr_incremental": false,
+            "llm_ttft_ms": 0.01,
+            "llm_first_sentence_ms": 0.03,
+            "llm_total_ms": 0.05,
+            "tts_synthesis_ttfb_ms": 83.78,
+            "backend_first_enqueue_ms": 83.96
+          }
+        }
+      ]
+    }
+  },
+  "chrome_157_incremental": {
+    "label": "B_chrome_157_incremental_asr",
+    "session_id": "session_caf4c3b38ce0",
+    "health": {
+      "status": "ok",
+      "phase": "1",
+      "vad_mode": "energy",
+      "active_sessions": 0,
+      "prewarm_stats": {
+        "startup_prewarm_ms": 385.87,
+        "asr_prewarmed": true,
+        "asr_init_ms": 86.91,
+        "tts_prewarmed": true,
+        "tts_init_ms": 298.87,
+        "rss_before_mb": 86.25,
+        "rss_after_mb": 320.94
+      }
+    },
+    "output_latency_ms": 5.8,
+    "output_latency_source": "baseLatency",
+    "cold_turn": {
+      "turn": 1,
+      "ttfab_ms": 619,
+      "ttfas_ms": 621.1,
+      "sched_overhead_ms": 2.1,
+      "est_audible_ms": 636.9,
+      "chunks": 57,
+      "visual_context_fresh": false,
+      "backend_stages_ms": {
+        "asr_first_partial_ms": 0,
+        "asr_final_ms": 138.77,
+        "asr_finalization_ms": 138.77,
+        "asr_incremental": true,
+        "llm_ttft_ms": 320.26,
+        "llm_first_sentence_ms": 348.46,
+        "llm_total_ms": 415.6,
+        "tts_synthesis_ttfb_ms": 117.37,
+        "backend_first_enqueue_ms": 605.13
+      },
+      "error": null,
+      "response": "I can't control your devices, but you can usually turn on a desk lamp by pressing its power button or using a voice command like \"Hey Google, turn on the desk light.\""
+    },
+    "warm_ttfab_summary": {
+      "count": 7,
+      "median_ms": 357.2,
+      "p95_ms": 418.7,
+      "p95_note": "ok",
+      "max_ms": 418.7
+    },
+    "warm_ttfas_summary": {
+      "count": 7,
+      "median_ms": 357.7,
+      "p95_ms": 418.7,
+      "p95_note": "ok",
+      "max_ms": 418.7
+    },
+    "warm_sched_overhead_summary": {
+      "count": 7,
+      "median_ms": 0.2,
+      "p95_ms": 0.5,
+      "p95_note": "ok",
+      "max_ms": 0.5
+    },
+    "warm_est_audible_summary": {
+      "count": 7,
+      "median_ms": 373.5,
+      "p95_ms": 434.5,
+      "p95_note": "ok",
+      "max_ms": 434.5
+    },
+    "cancel_local_ms": 0,
+    "cancel_server_ack_ms": null,
+    "turns": [
+      {
+        "turn": 1,
+        "ttfab_ms": 619,
+        "ttfas_ms": 621.1,
+        "sched_overhead_ms": 2.1,
+        "est_audible_ms": 636.9,
+        "chunks": 57,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 138.77,
+          "asr_finalization_ms": 138.77,
+          "asr_incremental": true,
+          "llm_ttft_ms": 320.26,
+          "llm_first_sentence_ms": 348.46,
+          "llm_total_ms": 415.6,
+          "tts_synthesis_ttfb_ms": 117.37,
+          "backend_first_enqueue_ms": 605.13
+        },
+        "error": null,
+        "response": "I can't control your devices, but you can usually turn on a desk lamp by pressing its power button or using a voice command like \"Hey Google, turn on the desk light.\""
+      },
+      {
+        "turn": 2,
+        "ttfab_ms": 340.1,
+        "ttfas_ms": 340.4,
+        "sched_overhead_ms": 0.3,
+        "est_audible_ms": 356.2,
+        "chunks": 51,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 82.94,
+          "asr_finalization_ms": 82.94,
+          "asr_incremental": true,
+          "llm_ttft_ms": 137.33,
+          "llm_first_sentence_ms": 155.28,
+          "llm_total_ms": 208.99,
+          "tts_synthesis_ttfb_ms": 83.47,
+          "backend_first_enqueue_ms": 321.42
+        },
+        "error": null,
+        "response": "I can't see any objects in the current view, just a solid blue screen. Could you check if the camera is working or point it at the area you're asking about?"
+      },
+      {
+        "turn": 3,
+        "ttfab_ms": 389.7,
+        "ttfas_ms": 390.1,
+        "sched_overhead_ms": 0.4,
+        "est_audible_ms": 405.9,
+        "chunks": 43,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 95.99,
+          "asr_finalization_ms": 95.99,
+          "asr_incremental": true,
+          "llm_ttft_ms": 144.52,
+          "llm_first_sentence_ms": 160.8,
+          "llm_total_ms": 202.74,
+          "tts_synthesis_ttfb_ms": 87.72,
+          "backend_first_enqueue_ms": 344.82
+        },
+        "error": null,
+        "response": "Mars has the tallest volcano in the solar system, Olympus Mons, which is about three times the height of Mount Everest."
+      },
+      {
+        "turn": 4,
+        "ttfab_ms": 418.7,
+        "ttfas_ms": 418.7,
+        "sched_overhead_ms": 0,
+        "est_audible_ms": 434.5,
+        "chunks": 42,
+        "visual_context_fresh": true,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 73.44,
+          "asr_finalization_ms": 73.44,
+          "asr_incremental": true,
+          "llm_ttft_ms": 188.07,
+          "llm_first_sentence_ms": 216.71,
+          "llm_total_ms": 273.83,
+          "tts_synthesis_ttfb_ms": 97.05,
+          "backend_first_enqueue_ms": 387.41
+        },
+        "error": null,
+        "response": "I can't see any objects on a table right now. The current view is just a solid blue image, so I'm missing the visual context to answer that."
+      },
+      {
+        "turn": 5,
+        "ttfab_ms": 366.5,
+        "ttfas_ms": 366.6,
+        "sched_overhead_ms": 0.1,
+        "est_audible_ms": 382.4,
+        "chunks": 31,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 76.73,
+          "asr_finalization_ms": 76.73,
+          "asr_incremental": true,
+          "llm_ttft_ms": 173.81,
+          "llm_first_sentence_ms": 189.21,
+          "llm_total_ms": 219.05,
+          "tts_synthesis_ttfb_ms": 83.62,
+          "backend_first_enqueue_ms": 349.3
+        },
+        "error": null,
+        "response": "I can't see the note right now, but the last image I saw was just a solid blue screen."
+      },
+      {
+        "turn": 6,
+        "ttfab_ms": 353.4,
+        "ttfas_ms": 353.6,
+        "sched_overhead_ms": 0.2,
+        "est_audible_ms": 369.4,
+        "chunks": 40,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 92.77,
+          "asr_finalization_ms": 92.77,
+          "asr_incremental": true,
+          "llm_ttft_ms": 147.47,
+          "llm_first_sentence_ms": 150.41,
+          "llm_total_ms": 199.67,
+          "tts_synthesis_ttfb_ms": 65.43,
+          "backend_first_enqueue_ms": 308.93
+        },
+        "error": null,
+        "response": "Try the Pomodoro Technique: work in 25-minute focused bursts, then take a 5-minute break to keep your mind fresh."
+      },
+      {
+        "turn": 7,
+        "ttfab_ms": 357.2,
+        "ttfas_ms": 357.7,
+        "sched_overhead_ms": 0.5,
+        "est_audible_ms": 373.5,
+        "chunks": 19,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 66.05,
+          "asr_finalization_ms": 66.05,
+          "asr_incremental": true,
+          "llm_ttft_ms": 146.07,
+          "llm_first_sentence_ms": 177.38,
+          "llm_total_ms": 213.13,
+          "tts_synthesis_ttfb_ms": 81.19,
+          "backend_first_enqueue_ms": 324.71
+        },
+        "error": null,
+        "response": "I can't tell if the room is well lit right now because my last visual update was just a solid blue image."
+      },
+      {
+        "turn": 8,
+        "ttfab_ms": 355.1,
+        "ttfas_ms": 355.2,
+        "sched_overhead_ms": 0.1,
+        "est_audible_ms": 371,
+        "chunks": 21,
+        "visual_context_fresh": false,
+        "backend_stages_ms": {
+          "asr_first_partial_ms": 0,
+          "asr_final_ms": 78.29,
+          "asr_finalization_ms": 78.29,
+          "asr_incremental": true,
+          "llm_ttft_ms": 150.83,
+          "llm_first_sentence_ms": 178.9,
+          "llm_total_ms": 212.73,
+          "tts_synthesis_ttfb_ms": 79.91,
+          "backend_first_enqueue_ms": 336.92
+        },
+        "error": null,
+        "response": "I\u2019m not sure what you mean by \u201csneer the window.\u201d Could you clarify what you\u2019d like to do?"
+      },
+      {
+        "turn": 9,
+        "ttfab_ms": null,
+        "ttfas_ms": null,
+        "sched_overhead_ms": null,
+        "est_audible_ms": null,
+        "chunks": 0,
+        "visual_context_fresh": false,
+        "backend_stages_ms": null,
+        "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg",
+        "response": ""
+      },
+      {
+        "turn": 10,
+        "ttfab_ms": null,
+        "ttfas_ms": null,
+        "sched_overhead_ms": null,
+        "est_audible_ms": null,
+        "chunks": 0,
+        "visual_context_fresh": false,
+        "backend_stages_ms": null,
+        "error": "OpenAI-compatible LLM HTTP 429: {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m9jxappyeqtanx0b7eseg9t6` service tier `on_demand` on requests per minute (RPM): Limit 30, Used 30, Requested 1. Please try again in 2s. Need more tokens? Upg",
+        "response": ""
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "before_no_wait": {
+    "wait_timeout_ms": 0,
+    "turns": 20,
+    "ttfab_p50_ms": 0.73,
+    "ttfab_p95_ms": 1.25,
+    "fresh_context_pct": 30.0,
+    "fresh_turns": 6,
+    "stale_turns": 0,
+    "unavailable_turns": 14,
+    "visual_refresh_success_count": 8,
+    "visual_refresh_failure_count": 0,
+    "visual_refresh_duplicate_skipped_count": 11,
+    "visual_refresh_stale_discarded_count": 0,
+    "turn_wait_p50_ms": 0.0,
+    "turn_wait_p95_ms": 0.0,
+    "turn_wait_max_ms": 0.0
+  },
+  "after_100ms_wait": {
+    "wait_timeout_ms": 100,
+    "turns": 20,
+    "ttfab_p50_ms": 31.04,
+    "ttfab_p95_ms": 101.12,
+    "fresh_context_pct": 90.0,
+    "fresh_turns": 18,
+    "stale_turns": 0,
+    "unavailable_turns": 2,
+    "visual_refresh_success_count": 13,
+    "visual_refresh_failure_count": 0,
+    "visual_refresh_duplicate_skipped_count": 6,
+    "visual_refresh_stale_discarded_count": 0,
+    "turn_wait_p50_ms": 29.0756,
+    "turn_wait_p95_ms": 100.3237,
+    "turn_wait_max_ms": 100.4182
+  },
+  "rss_before_mb": 65.66,
+  "rss_after_mb": 67.14,
+  "leaked_tasks": 0
+}
